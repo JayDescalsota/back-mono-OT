@@ -327,13 +327,13 @@ func (s *BookingService) CreatePractitionerSpecialHours(ctx context.Context, pra
 		return nil, fmt.Errorf("practitioner is required")
 	}
 	date, err := resolveSpecialDate(model.BranchSpecialHoursInput{
-		Name:     input.Name,
-		Month:    input.Month,
-		Day:      input.Day,
-		IsYearly: input.IsYearly,
-		Year:     input.Year,
-		IsClosed: input.IsClosed,
-		OpenTime: input.OpenTime,
+		Name:      input.Name,
+		Month:     input.Month,
+		Day:       input.Day,
+		IsYearly:  input.IsYearly,
+		Year:      input.Year,
+		IsClosed:  input.IsClosed,
+		OpenTime:  input.OpenTime,
 		CloseTime: input.CloseTime,
 	})
 	if err != nil {
@@ -384,13 +384,13 @@ func (s *BookingService) UpdatePractitionerSpecialHours(ctx context.Context, id 
 		return nil, fmt.Errorf("special schedule not found")
 	}
 	date, err := resolveSpecialDate(model.BranchSpecialHoursInput{
-		Name:     input.Name,
-		Month:    input.Month,
-		Day:      input.Day,
-		IsYearly: input.IsYearly,
-		Year:     input.Year,
-		IsClosed: input.IsClosed,
-		OpenTime: input.OpenTime,
+		Name:      input.Name,
+		Month:     input.Month,
+		Day:       input.Day,
+		IsYearly:  input.IsYearly,
+		Year:      input.Year,
+		IsClosed:  input.IsClosed,
+		OpenTime:  input.OpenTime,
 		CloseTime: input.CloseTime,
 	})
 	if err != nil {

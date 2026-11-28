@@ -475,8 +475,17 @@ func (s *TenantService) ensurePermissionDefinitions(ctx context.Context, branch 
 	return allPerms, nil
 }
 
-// SeedBranchDefaults makes sure a branch has the 7 system roles, all 103
-// permission definitions, and the default role→permission mapping. It only
+// SeedPermissionDefinitionCount is the number of permission definitions
+// SeedBranchDefaults ensures (base + module-access + module-level seeds).
+// Tests assert against this instead of a hardcoded total so the count
+// can't go stale when seeds change.
+func SeedPermissionDefinitionCount() int {
+	return len(basePermissionsSeed) + len(accessPermissionsSeed) + len(modulePermissionsSeed)
+}
+
+// SeedBranchDefaults makes sure a branch has the 7 system roles, all
+// permission definitions (see SeedPermissionDefinitionCount), and the
+// default role→permission mapping. It only
 // fills gaps: roles that already have permissions are left untouched, so
 // re-running it never wipes custom access setups. Safe to call on any
 // branch, new or old. Returns the branch's system roles afterwards.

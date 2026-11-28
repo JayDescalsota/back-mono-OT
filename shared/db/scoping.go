@@ -73,8 +73,6 @@ func hasColumn(raw *bun.DB, model interface{}, colName string) bool {
 	return false
 }
 
-
-
 // applySelectScope adds the appropriate WHERE clauses to a SelectQuery.
 // Silently skips any column that doesn't exist on the model's table.
 func (s *ScopedDB) applySelectScope(ctx context.Context, q *bun.SelectQuery, model interface{}) *bun.SelectQuery {

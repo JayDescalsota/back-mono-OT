@@ -9,6 +9,7 @@ import (
 
 	"github.com/clinicmanager/services/tenant/db"
 	"github.com/clinicmanager/services/tenant/graph/model"
+	"github.com/clinicmanager/services/tenant/service"
 )
 
 func testTenant() *db.BunTenant {
@@ -117,13 +118,13 @@ func TestCreateBranchSeedsDefaults(t *testing.T) {
 		t.Fatalf("branch fields wrong: %+v", branch)
 	}
 	// Seeding: 6 missing roles created (therapist stub already exists in fake),
-	// 103 permission definitions (27 base + 15 module-access + 61 module-level),
+	// all permission definitions (base + module-access + module-level seeds),
 	// and the empty therapist role gets mapped.
 	if f.createdRole == nil {
 		t.Fatal("expected missing system roles to be created")
 	}
-	if len(f.createdPerms) != 103 {
-		t.Fatalf("expected 103 permission definitions, got %d", len(f.createdPerms))
+	if want := service.SeedPermissionDefinitionCount(); len(f.createdPerms) != want {
+		t.Fatalf("expected %d permission definitions, got %d", want, len(f.createdPerms))
 	}
 	if len(f.replacedPerms) == 0 {
 		t.Fatal("expected default mapping for the permission-less therapist role")
