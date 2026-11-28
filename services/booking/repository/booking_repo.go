@@ -83,6 +83,43 @@ func (r *BookingRepository) UpdateSpecialHours(ctx context.Context, m *db.BunBra
 	return err
 }
 
+// PractitionerSpecialHours
+
+func (r *BookingRepository) FindPractitionerSpecialHoursByID(ctx context.Context, id string) (*db.BunPractitionerSpecialHours, error) {
+	var m db.BunPractitionerSpecialHours
+	err := r.tenantdb.NewSelect(ctx, &m).Where("id = ?", id).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
+func (r *BookingRepository) FindPractitionerSpecialHoursByPractitioner(ctx context.Context, practitionerID string) ([]*db.BunPractitionerSpecialHours, error) {
+	var list []*db.BunPractitionerSpecialHours
+	err := r.tenantdb.NewSelect(ctx, &list).
+		Where("practitioner_id = ?", practitionerID).
+		Where("is_active = true").
+		Order("special_date ASC").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (r *BookingRepository) CreatePractitionerSpecialHours(ctx context.Context, m *db.BunPractitionerSpecialHours) error {
+	_, err := r.tenantdb.NewInsert(m).Exec(ctx)
+	return err
+}
+
+func (r *BookingRepository) UpdatePractitionerSpecialHours(ctx context.Context, m *db.BunPractitionerSpecialHours) error {
+	_, err := r.tenantdb.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
+	return err
+}
+
 func (r *BookingRepository) ListBranchHours(ctx context.Context) ([]*db.BunBranchHours, error) {
 	var list []*db.BunBranchHours
 	err := r.db.NewSelect(ctx, &list).Scan(ctx)
@@ -479,6 +516,18 @@ func (r *BookingRepository) FindPractitionerAvailabilitiesByPractitioner(ctx con
 func (r *BookingRepository) ListPractitionerAvailabilities(ctx context.Context) ([]*db.BunPractitionerAvailability, error) {
 	var list []*db.BunPractitionerAvailability
 	err := r.db.NewSelect(ctx, &list).Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (r *BookingRepository) FindPractitionerSpecialHoursByBranch(ctx context.Context, branchID string) ([]*db.BunPractitionerSpecialHours, error) {
+	var list []*db.BunPractitionerSpecialHours
+	err := r.tenantdb.NewSelect(ctx, &list).
+		Where("practitioner_id IN (SELECT practitioner_id FROM booking_practitioner_branches WHERE branch_id = ?)", branchID).
+		Where("is_active = true").
+		Scan(ctx)
 	if err != nil {
 		return nil, err
 	}

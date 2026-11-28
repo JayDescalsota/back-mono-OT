@@ -119,23 +119,21 @@ func (s *UserService) GetUserByID(ctx context.Context, id string) (*model.User, 
 			"adminID", userID,
 			"targetID", targetID,
 		)
-		user, err := s.userRepo.FindUserByID(ctx, targetID)
-		if err != nil || user == nil {
-			return nil, response.NotFound("User")
-		}
-		appRoles, err := s.userRepo.FindUserAppRoles(ctx, targetID)
-		if err != nil {
-			return nil, err
-		}
-		result := toUserModel(user, appRoles)
-		profile, _ := s.userRepo.FindProfileByUserID(ctx, targetID)
-		if profile != nil {
-			result.Profile = toProfileModel(profile)
-		}
-		return result, nil
 	}
-
-	return nil, response.Forbidden("insufficient permissions")
+	user, err := s.userRepo.FindUserByID(ctx, targetID)
+	if err != nil || user == nil {
+		return nil, response.NotFound("User")
+	}
+	appRoles, err := s.userRepo.FindUserAppRoles(ctx, targetID)
+	if err != nil {
+		return nil, err
+	}
+	result := toUserModel(user, appRoles)
+	profile, _ := s.userRepo.FindProfileByUserID(ctx, targetID)
+	if profile != nil {
+		result.Profile = toProfileModel(profile)
+	}
+	return result, nil
 }
 
 func (s *UserService) GetAppRoleByID(ctx context.Context, id int) (*models.AppRole, error) {

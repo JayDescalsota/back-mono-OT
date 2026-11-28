@@ -55,6 +55,32 @@ type BunBranchSpecialHours struct {
 
 func (BunBranchSpecialHours) IsEntity() {}
 
+// BunPractitionerSpecialHours is a date-specific override of a
+// practitioner's weekly availability (e.g. leave or special cover hours).
+type BunPractitionerSpecialHours struct {
+	bun.BaseModel `bun:"table:booking_practitioner_special_hours"`
+
+	ID             string     `bun:"id,pk" json:"id"`
+	TenantID       string     `bun:"tenant_id" json:"tenant_id"`
+	PractitionerID string     `bun:"practitioner_id" json:"practitioner_id"`
+	Name           string     `bun:"name,notnull,default:''" json:"name"`
+	IsYearly       bool       `bun:"is_yearly,notnull,default:false" json:"is_yearly"`
+	SpecialDate    time.Time  `bun:"special_date" json:"special_date"`
+	IsClosed       bool       `bun:"is_closed" json:"is_closed"`
+	OpenTime       *time.Time `bun:"open_time" json:"open_time"`
+	CloseTime      *time.Time `bun:"close_time" json:"close_time"`
+	IsActive       bool       `bun:"is_active" json:"is_active"`
+
+	CreatedAt     time.Time `bun:"created_at" json:"-"`
+	UpdatedAt     time.Time `bun:"updated_at" json:"-"`
+	CreatedBy     *string   `bun:"created_by" json:"-"`
+	CreatedAction string    `bun:"created_action" json:"-"`
+	UpdatedBy     *string   `bun:"updated_by" json:"-"`
+	UpdatedAction string    `bun:"updated_action" json:"-"`
+}
+
+func (BunPractitionerSpecialHours) IsEntity() {}
+
 // BunPractitionerBranch defines practitioner branch affiliation.
 type BunPractitionerBranch struct {
 	bun.BaseModel  `bun:"table:booking_practitioner_branches"`

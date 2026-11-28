@@ -47,6 +47,7 @@ type ResolverRoot interface {
 	Patient() PatientResolver
 	PractitionerAvailability() PractitionerAvailabilityResolver
 	PractitionerBranch() PractitionerBranchResolver
+	PractitionerSpecialHours() PractitionerSpecialHoursResolver
 	Query() QueryResolver
 	ScheduleException() ScheduleExceptionResolver
 	ScheduleTemplate() ScheduleTemplateResolver
@@ -291,6 +292,7 @@ type ComplexityRoot struct {
 		CreatePlatformUser             func(childComplexity int, input model.CreatePlatformUserInput) int
 		CreatePractitionerAvailability func(childComplexity int, input model.PractitionerAvailabilityInput) int
 		CreatePractitionerBranch       func(childComplexity int, input model.PractitionerBranchInput) int
+		CreatePractitionerSpecialHours func(childComplexity int, practitionerID string, input model.PractitionerSpecialHoursInput) int
 		CreateScheduleException        func(childComplexity int, input model.ScheduleExceptionInput) int
 		CreateScheduleTemplate         func(childComplexity int, input model.ScheduleTemplateInput) int
 		CreateTenant                   func(childComplexity int, input model.CreateTenantInput) int
@@ -306,6 +308,7 @@ type ComplexityRoot struct {
 		DeletePatient                  func(childComplexity int, id string) int
 		DeletePractitionerAvailability func(childComplexity int, id string) int
 		DeletePractitionerBranch       func(childComplexity int, id string) int
+		DeletePractitionerSpecialHours func(childComplexity int, id string) int
 		DeleteScheduleException        func(childComplexity int, id string) int
 		DeleteScheduleTemplate         func(childComplexity int, id string) int
 		DeleteThread                   func(childComplexity int, id string) int
@@ -331,6 +334,7 @@ type ComplexityRoot struct {
 		SetBranchActive                func(childComplexity int, id string, isActive bool) int
 		SetBranchPaymentMode           func(childComplexity int, mode string) int
 		SetBranchService               func(childComplexity int, appointmentTypeID string, priceCents int, isOffered bool) int
+		SetPractitionerHours           func(childComplexity int, practitionerID string, days []*model.PractitionerDayInput) int
 		SetRoleActive                  func(childComplexity int, id string, isActive bool) int
 		SetRolePermissions             func(childComplexity int, input model.SetRolePermissionsInput) int
 		SetTenantStatus                func(childComplexity int, id string, status string) int
@@ -347,6 +351,8 @@ type ComplexityRoot struct {
 		UpdatePatient                  func(childComplexity int, id string, input model.PatientUpdateInput) int
 		UpdatePatientAddress           func(childComplexity int, id string, input model.PatientAddressInput) int
 		UpdatePatientGuardian          func(childComplexity int, patientID string, guardianID string, relationship string) int
+		UpdatePractitionerAvailability func(childComplexity int, id string, input model.PractitionerAvailabilityUpdateInput) int
+		UpdatePractitionerSpecialHours func(childComplexity int, id string, input model.PractitionerSpecialHoursInput) int
 		UpdateScheduleTemplate         func(childComplexity int, id string, input model.ScheduleTemplateUpdateInput) int
 		UpdateSlotStatus               func(childComplexity int, id string, status string) int
 		UpdateTenantAddress            func(childComplexity int, id string, input model.AddressInput) int
@@ -417,11 +423,14 @@ type ComplexityRoot struct {
 
 	PractitionerAvailability struct {
 		BranchID       func(childComplexity int) int
+		CloseTime      func(childComplexity int) int
 		CreatedAt      func(childComplexity int) int
 		CreatedBy      func(childComplexity int) int
+		DaysOfWeek     func(childComplexity int) int
 		EndTime        func(childComplexity int) int
 		ID             func(childComplexity int) int
 		IsActive       func(childComplexity int) int
+		OpenTime       func(childComplexity int) int
 		Practitioner   func(childComplexity int) int
 		PractitionerID func(childComplexity int) int
 		StartTime      func(childComplexity int) int
@@ -457,61 +466,78 @@ type ComplexityRoot struct {
 		YearsOfExperience   func(childComplexity int) int
 	}
 
+	PractitionerSpecialHours struct {
+		CloseTime      func(childComplexity int) int
+		Date           func(childComplexity int) int
+		Day            func(childComplexity int) int
+		ID             func(childComplexity int) int
+		IsActive       func(childComplexity int) int
+		IsClosed       func(childComplexity int) int
+		IsYearly       func(childComplexity int) int
+		Month          func(childComplexity int) int
+		Name           func(childComplexity int) int
+		OpenTime       func(childComplexity int) int
+		PractitionerID func(childComplexity int) int
+	}
+
 	Query struct {
-		Address                    func(childComplexity int, id string) int
-		AppRoles                   func(childComplexity int) int
-		Appointment                func(childComplexity int, id string) int
-		AppointmentSlot            func(childComplexity int, id string) int
-		AppointmentSlots           func(childComplexity int, filter model.AppointmentSlotsFilter) int
-		AppointmentTypes           func(childComplexity int) int
-		Appointments               func(childComplexity int, filter model.AppointmentsFilter) int
-		AssignmentsByBranch        func(childComplexity int, branchID string) int
-		AssignmentsByUser          func(childComplexity int, userID string) int
-		Branch                     func(childComplexity int, id string) int
-		BranchHour                 func(childComplexity int, id string) int
-		BranchHours                func(childComplexity int, branchID *string) int
-		BranchPaymentMode          func(childComplexity int) int
-		BranchServices             func(childComplexity int) int
-		BranchSpecialHours         func(childComplexity int, branchID *string) int
-		BranchesByTenant           func(childComplexity int, tenantID string) int
-		Guardian                   func(childComplexity int, id string) int
-		InviteByToken              func(childComplexity int, token string) int
-		InvitesByBranch            func(childComplexity int, branchID string) int
-		MeTenant                   func(childComplexity int) int
-		MeUser                     func(childComplexity int) int
-		Messages                   func(childComplexity int, threadID string) int
-		Modules                    func(childComplexity int) int
-		MyAssignments              func(childComplexity int) int
-		Participants               func(childComplexity int, threadID string) int
-		Patient                    func(childComplexity int, id string) int
-		Patients                   func(childComplexity int, filter *model.PatientsFilter) int
-		PatientsByIds              func(childComplexity int, ids []string) int
-		PatientsForMessaging       func(childComplexity int, search string, limit *int) int
-		PaymentLedger              func(childComplexity int, patientID string, limit *int) int
-		PaymentWallet              func(childComplexity int, patientID string) int
-		PendingTopUps              func(childComplexity int, patientID string) int
-		PlatformUsers              func(childComplexity int, search *string, appRole *string, tenantID *string, branchID *string) int
-		PractitionerAvailabilities func(childComplexity int, branchID *string, practitionerID *string) int
-		PractitionerAvailability   func(childComplexity int, id string) int
-		PractitionerBranch         func(childComplexity int, id string) int
-		PractitionerBranches       func(childComplexity int, branchID *string, role *string) int
-		ScheduleException          func(childComplexity int, id string) int
-		ScheduleExceptions         func(childComplexity int, branchID *string, practitionerID *string) int
-		ScheduleTemplate           func(childComplexity int, id string) int
-		ScheduleTemplates          func(childComplexity int, branchID *string, practitionerID *string) int
-		Tenant                     func(childComplexity int, id string) int
-		TenantPermission           func(childComplexity int, id string) int
-		TenantPermissions          func(childComplexity int, branchID *string) int
-		TenantRole                 func(childComplexity int, id string) int
-		TenantRoles                func(childComplexity int, branchID string) int
-		Tenants                    func(childComplexity int, search *string, limit *int, offset *int) int
-		TherapyDisciplines         func(childComplexity int) int
-		Thread                     func(childComplexity int, id string) int
-		ThreadKey                  func(childComplexity int, threadID string) int
-		ThreadsByParticipant       func(childComplexity int, participantID *string) int
-		User                       func(childComplexity int, id string) int
-		UserPublicKey              func(childComplexity int, userID string) int
-		Users                      func(childComplexity int, ids []string) int
+		Address                          func(childComplexity int, id string) int
+		AppRoles                         func(childComplexity int) int
+		Appointment                      func(childComplexity int, id string) int
+		AppointmentSlot                  func(childComplexity int, id string) int
+		AppointmentSlots                 func(childComplexity int, filter model.AppointmentSlotsFilter) int
+		AppointmentTypes                 func(childComplexity int) int
+		Appointments                     func(childComplexity int, filter model.AppointmentsFilter) int
+		AssignmentsByBranch              func(childComplexity int, branchID string) int
+		AssignmentsByUser                func(childComplexity int, userID string) int
+		Branch                           func(childComplexity int, id string) int
+		BranchHour                       func(childComplexity int, id string) int
+		BranchHours                      func(childComplexity int, branchID *string) int
+		BranchPaymentMode                func(childComplexity int) int
+		BranchServices                   func(childComplexity int) int
+		BranchSpecialHours               func(childComplexity int, branchID *string) int
+		BranchesByTenant                 func(childComplexity int, tenantID string) int
+		Guardian                         func(childComplexity int, id string) int
+		InviteByToken                    func(childComplexity int, token string) int
+		InvitesByBranch                  func(childComplexity int, branchID string) int
+		MeTenant                         func(childComplexity int) int
+		MeUser                           func(childComplexity int) int
+		Messages                         func(childComplexity int, threadID string) int
+		Modules                          func(childComplexity int) int
+		MyAssignments                    func(childComplexity int) int
+		Participants                     func(childComplexity int, threadID string) int
+		Patient                          func(childComplexity int, id string) int
+		Patients                         func(childComplexity int, filter *model.PatientsFilter) int
+		PatientsByIds                    func(childComplexity int, ids []string) int
+		PatientsForMessaging             func(childComplexity int, search string, limit *int) int
+		PaymentLedger                    func(childComplexity int, patientID string, limit *int) int
+		PaymentWallet                    func(childComplexity int, patientID string) int
+		PendingTopUps                    func(childComplexity int, patientID string) int
+		PlatformUsers                    func(childComplexity int, search *string, appRole *string, tenantID *string, branchID *string) int
+		PractitionerAvailabilities       func(childComplexity int, branchID *string, practitionerID *string) int
+		PractitionerAvailability         func(childComplexity int, id string) int
+		PractitionerBranch               func(childComplexity int, id string) int
+		PractitionerBranches             func(childComplexity int, branchID *string, role *string) int
+		PractitionerHours                func(childComplexity int, practitionerID string) int
+		PractitionerSpecialHours         func(childComplexity int, practitionerID string) int
+		PractitionerSpecialHoursByBranch func(childComplexity int, branchID string) int
+		ScheduleException                func(childComplexity int, id string) int
+		ScheduleExceptions               func(childComplexity int, branchID *string, practitionerID *string) int
+		ScheduleTemplate                 func(childComplexity int, id string) int
+		ScheduleTemplates                func(childComplexity int, branchID *string, practitionerID *string) int
+		Tenant                           func(childComplexity int, id string) int
+		TenantPermission                 func(childComplexity int, id string) int
+		TenantPermissions                func(childComplexity int, branchID *string) int
+		TenantRole                       func(childComplexity int, id string) int
+		TenantRoles                      func(childComplexity int, branchID string) int
+		Tenants                          func(childComplexity int, search *string, limit *int, offset *int) int
+		TherapyDisciplines               func(childComplexity int) int
+		Thread                           func(childComplexity int, id string) int
+		ThreadKey                        func(childComplexity int, threadID string) int
+		ThreadsByParticipant             func(childComplexity int, participantID *string) int
+		User                             func(childComplexity int, id string) int
+		UserPublicKey                    func(childComplexity int, userID string) int
+		Users                            func(childComplexity int, ids []string) int
 	}
 
 	ScheduleException struct {
@@ -799,7 +825,12 @@ type MutationResolver interface {
 	CreatePractitionerBranch(ctx context.Context, input model.PractitionerBranchInput) (*db.BunPractitionerBranch, error)
 	DeletePractitionerBranch(ctx context.Context, id string) (bool, error)
 	CreatePractitionerAvailability(ctx context.Context, input model.PractitionerAvailabilityInput) (*db.BunPractitionerAvailability, error)
+	UpdatePractitionerAvailability(ctx context.Context, id string, input model.PractitionerAvailabilityUpdateInput) (*db.BunPractitionerAvailability, error)
 	DeletePractitionerAvailability(ctx context.Context, id string) (bool, error)
+	SetPractitionerHours(ctx context.Context, practitionerID string, days []*model.PractitionerDayInput) ([]*db.BunPractitionerAvailability, error)
+	CreatePractitionerSpecialHours(ctx context.Context, practitionerID string, input model.PractitionerSpecialHoursInput) (*db.BunPractitionerSpecialHours, error)
+	UpdatePractitionerSpecialHours(ctx context.Context, id string, input model.PractitionerSpecialHoursInput) (*db.BunPractitionerSpecialHours, error)
+	DeletePractitionerSpecialHours(ctx context.Context, id string) (bool, error)
 	CreateScheduleTemplate(ctx context.Context, input model.ScheduleTemplateInput) (*db.BunScheduleTemplate, error)
 	UpdateScheduleTemplate(ctx context.Context, id string, input model.ScheduleTemplateUpdateInput) (*db.BunScheduleTemplate, error)
 	DeleteScheduleTemplate(ctx context.Context, id string) (bool, error)
@@ -843,9 +874,12 @@ type PatientResolver interface {
 type PractitionerAvailabilityResolver interface {
 	BranchID(ctx context.Context, obj *db.BunPractitionerAvailability) (string, error)
 
+	DaysOfWeek(ctx context.Context, obj *db.BunPractitionerAvailability) ([]int, error)
+	OpenTime(ctx context.Context, obj *db.BunPractitionerAvailability) (*string, error)
+	CloseTime(ctx context.Context, obj *db.BunPractitionerAvailability) (*string, error)
+
 	StartTime(ctx context.Context, obj *db.BunPractitionerAvailability) (string, error)
 	EndTime(ctx context.Context, obj *db.BunPractitionerAvailability) (string, error)
-
 	CreatedAt(ctx context.Context, obj *db.BunPractitionerAvailability) (string, error)
 	UpdatedAt(ctx context.Context, obj *db.BunPractitionerAvailability) (*string, error)
 
@@ -856,6 +890,14 @@ type PractitionerBranchResolver interface {
 	UpdatedAt(ctx context.Context, obj *db.BunPractitionerBranch) (*string, error)
 
 	Practitioner(ctx context.Context, obj *db.BunPractitionerBranch) (*model.User, error)
+}
+type PractitionerSpecialHoursResolver interface {
+	Month(ctx context.Context, obj *db.BunPractitionerSpecialHours) (int, error)
+	Day(ctx context.Context, obj *db.BunPractitionerSpecialHours) (int, error)
+	Date(ctx context.Context, obj *db.BunPractitionerSpecialHours) (string, error)
+
+	OpenTime(ctx context.Context, obj *db.BunPractitionerSpecialHours) (*string, error)
+	CloseTime(ctx context.Context, obj *db.BunPractitionerSpecialHours) (*string, error)
 }
 type QueryResolver interface {
 	MeUser(ctx context.Context) (*model.User, error)
@@ -887,6 +929,9 @@ type QueryResolver interface {
 	PractitionerBranches(ctx context.Context, branchID *string, role *string) ([]*db.BunPractitionerBranch, error)
 	PractitionerAvailability(ctx context.Context, id string) (*db.BunPractitionerAvailability, error)
 	PractitionerAvailabilities(ctx context.Context, branchID *string, practitionerID *string) ([]*db.BunPractitionerAvailability, error)
+	PractitionerHours(ctx context.Context, practitionerID string) ([]*db.BunPractitionerAvailability, error)
+	PractitionerSpecialHours(ctx context.Context, practitionerID string) ([]*db.BunPractitionerSpecialHours, error)
+	PractitionerSpecialHoursByBranch(ctx context.Context, branchID string) ([]*db.BunPractitionerSpecialHours, error)
 	ScheduleTemplate(ctx context.Context, id string) (*db.BunScheduleTemplate, error)
 	ScheduleTemplates(ctx context.Context, branchID *string, practitionerID *string) ([]*db.BunScheduleTemplate, error)
 	AppointmentSlot(ctx context.Context, id string) (*db.BunAppointmentSlot, error)
@@ -2144,6 +2189,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreatePractitionerBranch(childComplexity, args["input"].(model.PractitionerBranchInput)), true
+	case "Mutation.createPractitionerSpecialHours":
+		if e.ComplexityRoot.Mutation.CreatePractitionerSpecialHours == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createPractitionerSpecialHours_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreatePractitionerSpecialHours(childComplexity, args["practitioner_id"].(string), args["input"].(model.PractitionerSpecialHoursInput)), true
 	case "Mutation.createScheduleException":
 		if e.ComplexityRoot.Mutation.CreateScheduleException == nil {
 			break
@@ -2309,6 +2365,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeletePractitionerBranch(childComplexity, args["id"].(string)), true
+	case "Mutation.deletePractitionerSpecialHours":
+		if e.ComplexityRoot.Mutation.DeletePractitionerSpecialHours == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deletePractitionerSpecialHours_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeletePractitionerSpecialHours(childComplexity, args["id"].(string)), true
 	case "Mutation.deleteScheduleException":
 		if e.ComplexityRoot.Mutation.DeleteScheduleException == nil {
 			break
@@ -2584,6 +2651,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetBranchService(childComplexity, args["appointmentTypeId"].(string), args["priceCents"].(int), args["isOffered"].(bool)), true
+	case "Mutation.setPractitionerHours":
+		if e.ComplexityRoot.Mutation.SetPractitionerHours == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setPractitionerHours_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetPractitionerHours(childComplexity, args["practitioner_id"].(string), args["days"].([]*model.PractitionerDayInput)), true
 	case "Mutation.setRoleActive":
 		if e.ComplexityRoot.Mutation.SetRoleActive == nil {
 			break
@@ -2760,6 +2838,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdatePatientGuardian(childComplexity, args["patientId"].(string), args["guardianId"].(string), args["relationship"].(string)), true
+	case "Mutation.updatePractitionerAvailability":
+		if e.ComplexityRoot.Mutation.UpdatePractitionerAvailability == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updatePractitionerAvailability_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdatePractitionerAvailability(childComplexity, args["id"].(string), args["input"].(model.PractitionerAvailabilityUpdateInput)), true
+	case "Mutation.updatePractitionerSpecialHours":
+		if e.ComplexityRoot.Mutation.UpdatePractitionerSpecialHours == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updatePractitionerSpecialHours_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdatePractitionerSpecialHours(childComplexity, args["id"].(string), args["input"].(model.PractitionerSpecialHoursInput)), true
 	case "Mutation.updateScheduleTemplate":
 		if e.ComplexityRoot.Mutation.UpdateScheduleTemplate == nil {
 			break
@@ -3096,6 +3196,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PractitionerAvailability.BranchID(childComplexity), true
+	case "PractitionerAvailability.close_time":
+		if e.ComplexityRoot.PractitionerAvailability.CloseTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerAvailability.CloseTime(childComplexity), true
 	case "PractitionerAvailability.created_at":
 		if e.ComplexityRoot.PractitionerAvailability.CreatedAt == nil {
 			break
@@ -3108,6 +3214,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PractitionerAvailability.CreatedBy(childComplexity), true
+	case "PractitionerAvailability.days_of_week":
+		if e.ComplexityRoot.PractitionerAvailability.DaysOfWeek == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerAvailability.DaysOfWeek(childComplexity), true
 	case "PractitionerAvailability.end_time":
 		if e.ComplexityRoot.PractitionerAvailability.EndTime == nil {
 			break
@@ -3126,6 +3238,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PractitionerAvailability.IsActive(childComplexity), true
+	case "PractitionerAvailability.open_time":
+		if e.ComplexityRoot.PractitionerAvailability.OpenTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerAvailability.OpenTime(childComplexity), true
 	case "PractitionerAvailability.practitioner":
 		if e.ComplexityRoot.PractitionerAvailability.Practitioner == nil {
 			break
@@ -3290,6 +3408,73 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PractitionerProfile.YearsOfExperience(childComplexity), true
+
+	case "PractitionerSpecialHours.close_time":
+		if e.ComplexityRoot.PractitionerSpecialHours.CloseTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.CloseTime(childComplexity), true
+	case "PractitionerSpecialHours.date":
+		if e.ComplexityRoot.PractitionerSpecialHours.Date == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.Date(childComplexity), true
+	case "PractitionerSpecialHours.day":
+		if e.ComplexityRoot.PractitionerSpecialHours.Day == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.Day(childComplexity), true
+	case "PractitionerSpecialHours.id":
+		if e.ComplexityRoot.PractitionerSpecialHours.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.ID(childComplexity), true
+	case "PractitionerSpecialHours.is_active":
+		if e.ComplexityRoot.PractitionerSpecialHours.IsActive == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.IsActive(childComplexity), true
+	case "PractitionerSpecialHours.is_closed":
+		if e.ComplexityRoot.PractitionerSpecialHours.IsClosed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.IsClosed(childComplexity), true
+	case "PractitionerSpecialHours.is_yearly":
+		if e.ComplexityRoot.PractitionerSpecialHours.IsYearly == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.IsYearly(childComplexity), true
+	case "PractitionerSpecialHours.month":
+		if e.ComplexityRoot.PractitionerSpecialHours.Month == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.Month(childComplexity), true
+	case "PractitionerSpecialHours.name":
+		if e.ComplexityRoot.PractitionerSpecialHours.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.Name(childComplexity), true
+	case "PractitionerSpecialHours.open_time":
+		if e.ComplexityRoot.PractitionerSpecialHours.OpenTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.OpenTime(childComplexity), true
+	case "PractitionerSpecialHours.practitioner_id":
+		if e.ComplexityRoot.PractitionerSpecialHours.PractitionerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PractitionerSpecialHours.PractitionerID(childComplexity), true
 
 	case "Query.address":
 		if e.ComplexityRoot.Query.Address == nil {
@@ -3659,6 +3844,39 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.PractitionerBranches(childComplexity, args["branch_id"].(*string), args["role"].(*string)), true
+	case "Query.practitionerHours":
+		if e.ComplexityRoot.Query.PractitionerHours == nil {
+			break
+		}
+
+		args, err := ec.field_Query_practitionerHours_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PractitionerHours(childComplexity, args["practitioner_id"].(string)), true
+	case "Query.practitionerSpecialHours":
+		if e.ComplexityRoot.Query.PractitionerSpecialHours == nil {
+			break
+		}
+
+		args, err := ec.field_Query_practitionerSpecialHours_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PractitionerSpecialHours(childComplexity, args["practitioner_id"].(string)), true
+	case "Query.practitionerSpecialHoursByBranch":
+		if e.ComplexityRoot.Query.PractitionerSpecialHoursByBranch == nil {
+			break
+		}
+
+		args, err := ec.field_Query_practitionerSpecialHoursByBranch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PractitionerSpecialHoursByBranch(childComplexity, args["branch_id"].(string)), true
 	case "Query.scheduleException":
 		if e.ComplexityRoot.Query.ScheduleException == nil {
 			break
@@ -4595,7 +4813,10 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputPatientUpdateInput,
 		ec.unmarshalInputPatientsFilter,
 		ec.unmarshalInputPractitionerAvailabilityInput,
+		ec.unmarshalInputPractitionerAvailabilityUpdateInput,
 		ec.unmarshalInputPractitionerBranchInput,
+		ec.unmarshalInputPractitionerDayInput,
+		ec.unmarshalInputPractitionerSpecialHoursInput,
 		ec.unmarshalInputRescheduleAppointmentInput,
 		ec.unmarshalInputScheduleExceptionInput,
 		ec.unmarshalInputScheduleTemplateInput,
@@ -5078,9 +5299,12 @@ type PractitionerAvailability {
   id: ID!
   branch_id: ID!
   practitioner_id: ID!
+  days_of_week: [Int!]!
+  open_time: String
+  close_time: String
+  is_active: Boolean!
   start_time: DateTime!
   end_time: DateTime!
-  is_active: Boolean!
   created_at: DateTime!
   updated_at: DateTime
   created_by: ID
@@ -5280,6 +5504,7 @@ input BranchSpecialHoursInput {
   month: Int!
   day: Int!
   is_yearly: Boolean!
+  year: Int
   is_closed: Boolean!
   open_time: String
   close_time: String
@@ -5292,6 +5517,33 @@ input BranchHoursUpdateInput {
   is_active: Boolean
 }
 
+# Date-specific override of a practitioner's weekly availability
+# (leave, holiday cover, or a special cover window).
+type PractitionerSpecialHours {
+  id: ID!
+  practitioner_id: ID!
+  name: String!
+  is_yearly: Boolean!
+  month: Int!
+  day: Int!
+  date: String!
+  is_closed: Boolean!
+  open_time: String
+  close_time: String
+  is_active: Boolean!
+}
+
+input PractitionerSpecialHoursInput {
+  name: String!
+  month: Int!
+  day: Int!
+  is_yearly: Boolean!
+  year: Int
+  is_closed: Boolean!
+  open_time: String
+  close_time: String
+}
+
 input PractitionerBranchInput {
   practitioner_id: ID!
   role: String
@@ -5299,8 +5551,25 @@ input PractitionerBranchInput {
 
 input PractitionerAvailabilityInput {
   practitioner_id: ID!
-  start_time: DateTime!
-  end_time: DateTime!
+  day_of_week: Int!
+  open_time: String!
+  close_time: String!
+}
+
+input PractitionerAvailabilityUpdateInput {
+  day_of_week: Int
+  open_time: String
+  close_time: String
+  is_active: Boolean
+}
+
+# One weekday of a practitioner's weekly working schedule (Monday = 0).
+# Omitting a day, or passing an empty list, means the practitioner is off
+# that day.
+input PractitionerDayInput {
+  day_of_week: Int!
+  open_time: String!
+  close_time: String!
 }
 
 input ScheduleTemplateInput {
@@ -5505,6 +5774,9 @@ type Query {
   practitionerBranches(branch_id: ID, role: String): [PractitionerBranch!]!
   practitionerAvailability(id: ID!): PractitionerAvailability
   practitionerAvailabilities(branch_id: ID, practitioner_id: ID): [PractitionerAvailability!]!
+  practitionerHours(practitioner_id: ID!): [PractitionerAvailability!]!
+  practitionerSpecialHours(practitioner_id: ID!): [PractitionerSpecialHours!]!
+  practitionerSpecialHoursByBranch(branch_id: ID!): [PractitionerSpecialHours!]!
   scheduleTemplate(id: ID!): ScheduleTemplate
   scheduleTemplates(branch_id: ID, practitioner_id: ID): [ScheduleTemplate!]!
   appointmentSlot(id: ID!): AppointmentSlot
@@ -5583,7 +5855,13 @@ type Mutation {
   createPractitionerBranch(input: PractitionerBranchInput!): PractitionerBranch!
   deletePractitionerBranch(id: ID!): Boolean!
   createPractitionerAvailability(input: PractitionerAvailabilityInput!): PractitionerAvailability!
+  updatePractitionerAvailability(id: ID!, input: PractitionerAvailabilityUpdateInput!): PractitionerAvailability!
   deletePractitionerAvailability(id: ID!): Boolean!
+  # Replace a practitioner's whole weekly working schedule in one call.
+  setPractitionerHours(practitioner_id: ID!, days: [PractitionerDayInput!]!): [PractitionerAvailability!]!
+  createPractitionerSpecialHours(practitioner_id: ID!, input: PractitionerSpecialHoursInput!): PractitionerSpecialHours!
+  updatePractitionerSpecialHours(id: ID!, input: PractitionerSpecialHoursInput!): PractitionerSpecialHours!
+  deletePractitionerSpecialHours(id: ID!): Boolean!
   createScheduleTemplate(input: ScheduleTemplateInput!): ScheduleTemplate!
   updateScheduleTemplate(id: ID!, input: ScheduleTemplateUpdateInput!): ScheduleTemplate!
   deleteScheduleTemplate(id: ID!): Boolean!
@@ -6176,12 +6454,18 @@ func (ec *executionContext) childFields_PractitionerAvailability(ctx context.Con
 		return ec.fieldContext_PractitionerAvailability_branch_id(ctx, field)
 	case "practitioner_id":
 		return ec.fieldContext_PractitionerAvailability_practitioner_id(ctx, field)
+	case "days_of_week":
+		return ec.fieldContext_PractitionerAvailability_days_of_week(ctx, field)
+	case "open_time":
+		return ec.fieldContext_PractitionerAvailability_open_time(ctx, field)
+	case "close_time":
+		return ec.fieldContext_PractitionerAvailability_close_time(ctx, field)
+	case "is_active":
+		return ec.fieldContext_PractitionerAvailability_is_active(ctx, field)
 	case "start_time":
 		return ec.fieldContext_PractitionerAvailability_start_time(ctx, field)
 	case "end_time":
 		return ec.fieldContext_PractitionerAvailability_end_time(ctx, field)
-	case "is_active":
-		return ec.fieldContext_PractitionerAvailability_is_active(ctx, field)
 	case "created_at":
 		return ec.fieldContext_PractitionerAvailability_created_at(ctx, field)
 	case "updated_at":
@@ -6220,6 +6504,34 @@ func (ec *executionContext) childFields_PractitionerBranch(ctx context.Context, 
 		return ec.fieldContext_PractitionerBranch_practitioner(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PractitionerBranch", field.Name)
+}
+
+func (ec *executionContext) childFields_PractitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_PractitionerSpecialHours_id(ctx, field)
+	case "practitioner_id":
+		return ec.fieldContext_PractitionerSpecialHours_practitioner_id(ctx, field)
+	case "name":
+		return ec.fieldContext_PractitionerSpecialHours_name(ctx, field)
+	case "is_yearly":
+		return ec.fieldContext_PractitionerSpecialHours_is_yearly(ctx, field)
+	case "month":
+		return ec.fieldContext_PractitionerSpecialHours_month(ctx, field)
+	case "day":
+		return ec.fieldContext_PractitionerSpecialHours_day(ctx, field)
+	case "date":
+		return ec.fieldContext_PractitionerSpecialHours_date(ctx, field)
+	case "is_closed":
+		return ec.fieldContext_PractitionerSpecialHours_is_closed(ctx, field)
+	case "open_time":
+		return ec.fieldContext_PractitionerSpecialHours_open_time(ctx, field)
+	case "close_time":
+		return ec.fieldContext_PractitionerSpecialHours_close_time(ctx, field)
+	case "is_active":
+		return ec.fieldContext_PractitionerSpecialHours_is_active(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PractitionerSpecialHours", field.Name)
 }
 
 func (ec *executionContext) childFields_ScheduleException(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -6996,6 +7308,28 @@ func (ec *executionContext) field_Mutation_createPractitionerBranch_args(ctx con
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createPractitionerSpecialHours_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "practitioner_id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["practitioner_id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.PractitionerSpecialHoursInput, error) {
+			return ec.unmarshalNPractitionerSpecialHoursInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerSpecialHoursInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createScheduleException_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7193,6 +7527,20 @@ func (ec *executionContext) field_Mutation_deletePractitionerAvailability_args(c
 }
 
 func (ec *executionContext) field_Mutation_deletePractitionerBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deletePractitionerSpecialHours_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -7668,6 +8016,28 @@ func (ec *executionContext) field_Mutation_setBranchService_args(ctx context.Con
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_setPractitionerHours_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "practitioner_id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["practitioner_id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "days",
+		func(ctx context.Context, v any) ([]*model.PractitionerDayInput, error) {
+			return ec.unmarshalNPractitionerDayInput2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerDayInputᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["days"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_setRoleActive_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -8012,6 +8382,50 @@ func (ec *executionContext) field_Mutation_updatePatient_args(ctx context.Contex
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (model.PatientUpdateInput, error) {
 			return ec.unmarshalNPatientUpdateInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientUpdateInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updatePractitionerAvailability_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.PractitionerAvailabilityUpdateInput, error) {
+			return ec.unmarshalNPractitionerAvailabilityUpdateInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerAvailabilityUpdateInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updatePractitionerSpecialHours_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.PractitionerSpecialHoursInput, error) {
+			return ec.unmarshalNPractitionerSpecialHoursInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerSpecialHoursInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -8639,6 +9053,48 @@ func (ec *executionContext) field_Query_practitionerBranches_args(ctx context.Co
 		return nil, err
 	}
 	args["role"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_practitionerHours_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "practitioner_id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["practitioner_id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_practitionerSpecialHoursByBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branch_id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branch_id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_practitionerSpecialHours_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "practitioner_id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["practitioner_id"] = arg0
 	return args, nil
 }
 
@@ -14923,6 +15379,50 @@ func (ec *executionContext) fieldContext_Mutation_createPractitionerAvailability
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_updatePractitionerAvailability(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updatePractitionerAvailability(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdatePractitionerAvailability(ctx, fc.Args["id"].(string), fc.Args["input"].(model.PractitionerAvailabilityUpdateInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db.BunPractitionerAvailability) graphql.Marshaler {
+			return ec.marshalNPractitionerAvailability2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerAvailability(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updatePractitionerAvailability(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PractitionerAvailability(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updatePractitionerAvailability_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_deletePractitionerAvailability(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14961,6 +15461,182 @@ func (ec *executionContext) fieldContext_Mutation_deletePractitionerAvailability
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_deletePractitionerAvailability_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setPractitionerHours(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setPractitionerHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetPractitionerHours(ctx, fc.Args["practitioner_id"].(string), fc.Args["days"].([]*model.PractitionerDayInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db.BunPractitionerAvailability) graphql.Marshaler {
+			return ec.marshalNPractitionerAvailability2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerAvailabilityᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setPractitionerHours(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PractitionerAvailability(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setPractitionerHours_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_createPractitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createPractitionerSpecialHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreatePractitionerSpecialHours(ctx, fc.Args["practitioner_id"].(string), fc.Args["input"].(model.PractitionerSpecialHoursInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db.BunPractitionerSpecialHours) graphql.Marshaler {
+			return ec.marshalNPractitionerSpecialHours2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerSpecialHours(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createPractitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PractitionerSpecialHours(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createPractitionerSpecialHours_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updatePractitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updatePractitionerSpecialHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdatePractitionerSpecialHours(ctx, fc.Args["id"].(string), fc.Args["input"].(model.PractitionerSpecialHoursInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db.BunPractitionerSpecialHours) graphql.Marshaler {
+			return ec.marshalNPractitionerSpecialHours2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerSpecialHours(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updatePractitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PractitionerSpecialHours(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updatePractitionerSpecialHours_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deletePractitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deletePractitionerSpecialHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeletePractitionerSpecialHours(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deletePractitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deletePractitionerSpecialHours_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -17379,6 +18055,98 @@ func (ec *executionContext) fieldContext_PractitionerAvailability_practitioner_i
 	return graphql.NewScalarFieldContext("PractitionerAvailability", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
+func (ec *executionContext) _PractitionerAvailability_days_of_week(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerAvailability) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerAvailability_days_of_week(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PractitionerAvailability().DaysOfWeek(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []int) graphql.Marshaler {
+			return ec.marshalNInt2ᚕintᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerAvailability_days_of_week(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerAvailability", field, true, true, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerAvailability_open_time(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerAvailability) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerAvailability_open_time(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PractitionerAvailability().OpenTime(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerAvailability_open_time(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerAvailability", field, true, true, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerAvailability_close_time(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerAvailability) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerAvailability_close_time(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PractitionerAvailability().CloseTime(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerAvailability_close_time(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerAvailability", field, true, true, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerAvailability_is_active(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerAvailability) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerAvailability_is_active(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsActive, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerAvailability_is_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerAvailability", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
 func (ec *executionContext) _PractitionerAvailability_start_time(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerAvailability) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -17423,29 +18191,6 @@ func (ec *executionContext) _PractitionerAvailability_end_time(ctx context.Conte
 }
 func (ec *executionContext) fieldContext_PractitionerAvailability_end_time(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PractitionerAvailability", field, true, true, errors.New("field of type DateTime does not have child fields"))
-}
-
-func (ec *executionContext) _PractitionerAvailability_is_active(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerAvailability) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_PractitionerAvailability_is_active(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.IsActive, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_PractitionerAvailability_is_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("PractitionerAvailability", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
 func (ec *executionContext) _PractitionerAvailability_created_at(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerAvailability) (ret graphql.Marshaler) {
@@ -18085,6 +18830,259 @@ func (ec *executionContext) _PractitionerProfile_isAcceptingPatients(ctx context
 }
 func (ec *executionContext) fieldContext_PractitionerProfile_isAcceptingPatients(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PractitionerProfile", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_id(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_practitioner_id(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_practitioner_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PractitionerID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_practitioner_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_name(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_is_yearly(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_is_yearly(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsYearly, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_is_yearly(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_month(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_month(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PractitionerSpecialHours().Month(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_month(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, true, true, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_day(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_day(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PractitionerSpecialHours().Day(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_day(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, true, true, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_date(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_date(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PractitionerSpecialHours().Date(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, true, true, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_is_closed(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_is_closed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsClosed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_is_closed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_open_time(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_open_time(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PractitionerSpecialHours().OpenTime(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_open_time(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, true, true, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_close_time(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_close_time(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PractitionerSpecialHours().CloseTime(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_close_time(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, true, true, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PractitionerSpecialHours_is_active(ctx context.Context, field graphql.CollectedField, obj *db.BunPractitionerSpecialHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PractitionerSpecialHours_is_active(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsActive, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PractitionerSpecialHours_is_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PractitionerSpecialHours", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
 func (ec *executionContext) _Query_meUser(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
@@ -19309,6 +20307,138 @@ func (ec *executionContext) fieldContext_Query_practitionerAvailabilities(ctx co
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_practitionerAvailabilities_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_practitionerHours(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_practitionerHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PractitionerHours(ctx, fc.Args["practitioner_id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db.BunPractitionerAvailability) graphql.Marshaler {
+			return ec.marshalNPractitionerAvailability2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerAvailabilityᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_practitionerHours(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PractitionerAvailability(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_practitionerHours_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_practitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_practitionerSpecialHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PractitionerSpecialHours(ctx, fc.Args["practitioner_id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db.BunPractitionerSpecialHours) graphql.Marshaler {
+			return ec.marshalNPractitionerSpecialHours2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerSpecialHoursᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_practitionerSpecialHours(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PractitionerSpecialHours(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_practitionerSpecialHours_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_practitionerSpecialHoursByBranch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_practitionerSpecialHoursByBranch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PractitionerSpecialHoursByBranch(ctx, fc.Args["branch_id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db.BunPractitionerSpecialHours) graphql.Marshaler {
+			return ec.marshalNPractitionerSpecialHours2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerSpecialHoursᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_practitionerSpecialHoursByBranch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PractitionerSpecialHours(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_practitionerSpecialHoursByBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -24778,7 +25908,7 @@ func (ec *executionContext) unmarshalInputBranchSpecialHoursInput(ctx context.Co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "month", "day", "is_yearly", "is_closed", "open_time", "close_time"}
+	fieldsInOrder := [...]string{"name", "month", "day", "is_yearly", "year", "is_closed", "open_time", "close_time"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -24813,6 +25943,13 @@ func (ec *executionContext) unmarshalInputBranchSpecialHoursInput(ctx context.Co
 				return it, err
 			}
 			it.IsYearly = data
+		case "year":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("year"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Year = data
 		case "is_closed":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("is_closed"))
 			data, err := ec.unmarshalNBoolean2bool(ctx, v)
@@ -25805,7 +26942,7 @@ func (ec *executionContext) unmarshalInputPractitionerAvailabilityInput(ctx cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"practitioner_id", "start_time", "end_time"}
+	fieldsInOrder := [...]string{"practitioner_id", "day_of_week", "open_time", "close_time"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -25819,20 +26956,78 @@ func (ec *executionContext) unmarshalInputPractitionerAvailabilityInput(ctx cont
 				return it, err
 			}
 			it.PractitionerID = data
-		case "start_time":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("start_time"))
-			data, err := ec.unmarshalNDateTime2string(ctx, v)
+		case "day_of_week":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("day_of_week"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.StartTime = data
-		case "end_time":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("end_time"))
-			data, err := ec.unmarshalNDateTime2string(ctx, v)
+			it.DayOfWeek = data
+		case "open_time":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("open_time"))
+			data, err := ec.unmarshalNString2string(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.EndTime = data
+			it.OpenTime = data
+		case "close_time":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("close_time"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CloseTime = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputPractitionerAvailabilityUpdateInput(ctx context.Context, obj any) (model.PractitionerAvailabilityUpdateInput, error) {
+	var it model.PractitionerAvailabilityUpdateInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"day_of_week", "open_time", "close_time", "is_active"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "day_of_week":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("day_of_week"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DayOfWeek = data
+		case "open_time":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("open_time"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OpenTime = data
+		case "close_time":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("close_time"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CloseTime = data
+		case "is_active":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("is_active"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsActive = data
 		}
 	}
 	return it, nil
@@ -25870,6 +27065,129 @@ func (ec *executionContext) unmarshalInputPractitionerBranchInput(ctx context.Co
 				return it, err
 			}
 			it.Role = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputPractitionerDayInput(ctx context.Context, obj any) (model.PractitionerDayInput, error) {
+	var it model.PractitionerDayInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"day_of_week", "open_time", "close_time"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "day_of_week":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("day_of_week"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DayOfWeek = data
+		case "open_time":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("open_time"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OpenTime = data
+		case "close_time":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("close_time"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CloseTime = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputPractitionerSpecialHoursInput(ctx context.Context, obj any) (model.PractitionerSpecialHoursInput, error) {
+	var it model.PractitionerSpecialHoursInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "month", "day", "is_yearly", "year", "is_closed", "open_time", "close_time"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "month":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("month"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Month = data
+		case "day":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("day"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Day = data
+		case "is_yearly":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("is_yearly"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsYearly = data
+		case "year":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("year"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Year = data
+		case "is_closed":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("is_closed"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsClosed = data
+		case "open_time":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("open_time"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OpenTime = data
+		case "close_time":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("close_time"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CloseTime = data
 		}
 	}
 	return it, nil
@@ -29722,9 +31040,44 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "updatePractitionerAvailability":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updatePractitionerAvailability(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "deletePractitionerAvailability":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deletePractitionerAvailability(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setPractitionerHours":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setPractitionerHours(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createPractitionerSpecialHours":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createPractitionerSpecialHours(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatePractitionerSpecialHours":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updatePractitionerSpecialHours(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deletePractitionerSpecialHours":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deletePractitionerSpecialHours(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -30595,6 +31948,125 @@ func (ec *executionContext) _PractitionerAvailability(ctx context.Context, sel a
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "days_of_week":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PractitionerAvailability_days_of_week(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "open_time":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PractitionerAvailability_open_time(ctx, field, obj)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "close_time":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PractitionerAvailability_close_time(ctx, field, obj)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "is_active":
+			out.Values[i] = ec._PractitionerAvailability_is_active(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "start_time":
 			field := field
 
@@ -30671,11 +32143,6 @@ func (ec *executionContext) _PractitionerAvailability(ctx context.Context, sel a
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-		case "is_active":
-			out.Values[i] = ec._PractitionerAvailability_is_active(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
 		case "created_at":
 			field := field
 
@@ -31074,6 +32541,259 @@ func (ec *executionContext) _PractitionerProfile(ctx context.Context, sel ast.Se
 			out.Values[i] = ec._PractitionerProfile_isAcceptingPatients(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var practitionerSpecialHoursImplementors = []string{"PractitionerSpecialHours"}
+
+func (ec *executionContext) _PractitionerSpecialHours(ctx context.Context, sel ast.SelectionSet, obj *db.BunPractitionerSpecialHours) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, practitionerSpecialHoursImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PractitionerSpecialHours")
+		case "id":
+			out.Values[i] = ec._PractitionerSpecialHours_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "practitioner_id":
+			out.Values[i] = ec._PractitionerSpecialHours_practitioner_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "name":
+			out.Values[i] = ec._PractitionerSpecialHours_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "is_yearly":
+			out.Values[i] = ec._PractitionerSpecialHours_is_yearly(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "month":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PractitionerSpecialHours_month(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "day":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PractitionerSpecialHours_day(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "date":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PractitionerSpecialHours_date(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "is_closed":
+			out.Values[i] = ec._PractitionerSpecialHours_is_closed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "open_time":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PractitionerSpecialHours_open_time(ctx, field, obj)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "close_time":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PractitionerSpecialHours_close_time(ctx, field, obj)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "is_active":
+			out.Values[i] = ec._PractitionerSpecialHours_is_active(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -31742,6 +33462,72 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_practitionerAvailabilities(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "practitionerHours":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_practitionerHours(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "practitionerSpecialHours":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_practitionerSpecialHours(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "practitionerSpecialHoursByBranch":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_practitionerSpecialHoursByBranch(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -34918,6 +36704,35 @@ func (ec *executionContext) marshalNInt2int(ctx context.Context, sel ast.Selecti
 	return res
 }
 
+func (ec *executionContext) unmarshalNInt2ᚕintᚄ(ctx context.Context, v any) ([]int, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]int, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNInt2int(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNInt2ᚕintᚄ(ctx context.Context, sel ast.SelectionSet, v []int) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNInt2int(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNMessage2githubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessage(ctx context.Context, sel ast.SelectionSet, v db3.BunMessage) graphql.Marshaler {
 	return ec._Message(ctx, sel, &v)
 }
@@ -35259,6 +37074,11 @@ func (ec *executionContext) unmarshalNPractitionerAvailabilityInput2githubᚗcom
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNPractitionerAvailabilityUpdateInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerAvailabilityUpdateInput(ctx context.Context, v any) (model.PractitionerAvailabilityUpdateInput, error) {
+	res, err := ec.unmarshalInputPractitionerAvailabilityUpdateInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNPractitionerBranch2githubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerBranch(ctx context.Context, sel ast.SelectionSet, v db.BunPractitionerBranch) graphql.Marshaler {
 	return ec._PractitionerBranch(ctx, sel, &v)
 }
@@ -35291,6 +37111,60 @@ func (ec *executionContext) marshalNPractitionerBranch2ᚖgithubᚗcomᚋclinicm
 
 func (ec *executionContext) unmarshalNPractitionerBranchInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerBranchInput(ctx context.Context, v any) (model.PractitionerBranchInput, error) {
 	res, err := ec.unmarshalInputPractitionerBranchInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPractitionerDayInput2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerDayInputᚄ(ctx context.Context, v any) ([]*model.PractitionerDayInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.PractitionerDayInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNPractitionerDayInput2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerDayInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNPractitionerDayInput2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerDayInput(ctx context.Context, v any) (*model.PractitionerDayInput, error) {
+	res, err := ec.unmarshalInputPractitionerDayInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPractitionerSpecialHours2githubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerSpecialHours(ctx context.Context, sel ast.SelectionSet, v db.BunPractitionerSpecialHours) graphql.Marshaler {
+	return ec._PractitionerSpecialHours(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNPractitionerSpecialHours2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerSpecialHoursᚄ(ctx context.Context, sel ast.SelectionSet, v []*db.BunPractitionerSpecialHours) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPractitionerSpecialHours2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerSpecialHours(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNPractitionerSpecialHours2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunPractitionerSpecialHours(ctx context.Context, sel ast.SelectionSet, v *db.BunPractitionerSpecialHours) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._PractitionerSpecialHours(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPractitionerSpecialHoursInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPractitionerSpecialHoursInput(ctx context.Context, v any) (model.PractitionerSpecialHoursInput, error) {
+	res, err := ec.unmarshalInputPractitionerSpecialHoursInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 

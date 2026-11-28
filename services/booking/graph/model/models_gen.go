@@ -58,9 +58,41 @@ type BranchSpecialHoursInput struct {
 	Month     int     `json:"month"`
 	Day       int     `json:"day"`
 	IsYearly  bool    `json:"is_yearly"`
+	Year      *int    `json:"year,omitempty"`
 	IsClosed  bool    `json:"is_closed"`
 	OpenTime  *string `json:"open_time,omitempty"`
 	CloseTime *string `json:"close_time,omitempty"`
+}
+
+type PractitionerDayInput struct {
+	DayOfWeek int    `json:"day_of_week"`
+	OpenTime  string `json:"open_time"`
+	CloseTime string `json:"close_time"`
+}
+
+type PractitionerSpecialHoursInput struct {
+	Name      string  `json:"name"`
+	Month     int     `json:"month"`
+	Day       int     `json:"day"`
+	IsYearly  bool    `json:"is_yearly"`
+	Year      *int    `json:"year,omitempty"`
+	IsClosed  bool    `json:"is_closed"`
+	OpenTime  *string `json:"open_time,omitempty"`
+	CloseTime *string `json:"close_time,omitempty"`
+}
+
+type PractitionerAvailabilityInput struct {
+	PractitionerID string `json:"practitioner_id"`
+	DayOfWeek      int    `json:"day_of_week"`
+	OpenTime       string `json:"open_time"`
+	CloseTime      string `json:"close_time"`
+}
+
+type PractitionerAvailabilityUpdateInput struct {
+	DayOfWeek *int    `json:"day_of_week,omitempty"`
+	OpenTime  *string `json:"open_time,omitempty"`
+	CloseTime *string `json:"close_time,omitempty"`
+	IsActive  *bool   `json:"is_active,omitempty"`
 }
 
 type CancelAppointmentInput struct {
@@ -81,12 +113,6 @@ type Patient struct {
 }
 
 func (Patient) IsEntity() {}
-
-type PractitionerAvailabilityInput struct {
-	PractitionerID string `json:"practitioner_id"`
-	StartTime      string `json:"start_time"`
-	EndTime        string `json:"end_time"`
-}
 
 type PractitionerBranchInput struct {
 	PractitionerID string  `json:"practitioner_id"`

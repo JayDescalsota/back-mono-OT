@@ -308,9 +308,144 @@ func (s *BookingService) DeleteSpecialHours(ctx context.Context, id string) (boo
 	return true, nil
 }
 
+// Practitioner special hours (per-staff date overrides: leave / special cover)
+
+func (s *BookingService) GetPractitionerSpecialHours(ctx context.Context, practitionerID string) ([]*db.BunPractitionerSpecialHours, error) {
+	return s.BookingRepository.FindPractitionerSpecialHoursByPractitioner(ctx, practitionerID)
+}
+
+func (s *BookingService) GetPractitionerSpecialHoursByBranch(ctx context.Context, branchID string) ([]*db.BunPractitionerSpecialHours, error) {
+	return s.BookingRepository.FindPractitionerSpecialHoursByBranch(ctx, branchID)
+}
+
+func (s *BookingService) CreatePractitionerSpecialHours(ctx context.Context, practitionerID string, input model.PractitionerSpecialHoursInput) (*db.BunPractitionerSpecialHours, error) {
+	tctx := sharedCtx.FromContext(ctx)
+	if tctx.TenantID == "" {
+		return nil, fmt.Errorf("missing tenant context")
+	}
+	if practitionerID == "" {
+		return nil, fmt.Errorf("practitioner is required")
+	}
+	date, err := resolveSpecialDate(model.BranchSpecialHoursInput{
+		Name:     input.Name,
+		Month:    input.Month,
+		Day:      input.Day,
+		IsYearly: input.IsYearly,
+		Year:     input.Year,
+		IsClosed: input.IsClosed,
+		OpenTime: input.OpenTime,
+		CloseTime: input.CloseTime,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !input.IsClosed {
+		if input.OpenTime == nil || input.CloseTime == nil {
+			return nil, fmt.Errorf("set both an open and a close time, or mark the day as closed")
+		}
+		if !parseTimeVal(*input.OpenTime).Before(parseTimeVal(*input.CloseTime)) {
+			return nil, fmt.Errorf("closing time must be after opening time")
+		}
+	}
+
+	now := time.Now()
+	m := &db.BunPractitionerSpecialHours{
+		ID:             uuid.NewString(),
+		TenantID:       tctx.TenantID,
+		PractitionerID: practitionerID,
+		Name:           strings.TrimSpace(input.Name),
+		IsYearly:       input.IsYearly,
+		SpecialDate:    date,
+		IsClosed:       input.IsClosed,
+		IsActive:       true,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+		CreatedAction:  "CREATE",
+		UpdatedAction:  "CREATE",
+	}
+	if !input.IsClosed {
+		open := parseTimeVal(*input.OpenTime)
+		close := parseTimeVal(*input.CloseTime)
+		m.OpenTime = &open
+		m.CloseTime = &close
+	}
+	if err := s.BookingRepository.CreatePractitionerSpecialHours(ctx, m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func (s *BookingService) UpdatePractitionerSpecialHours(ctx context.Context, id string, input model.PractitionerSpecialHoursInput) (*db.BunPractitionerSpecialHours, error) {
+	existing, err := s.BookingRepository.FindPractitionerSpecialHoursByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, fmt.Errorf("special schedule not found")
+	}
+	date, err := resolveSpecialDate(model.BranchSpecialHoursInput{
+		Name:     input.Name,
+		Month:    input.Month,
+		Day:      input.Day,
+		IsYearly: input.IsYearly,
+		Year:     input.Year,
+		IsClosed: input.IsClosed,
+		OpenTime: input.OpenTime,
+		CloseTime: input.CloseTime,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !input.IsClosed {
+		if input.OpenTime == nil || input.CloseTime == nil {
+			return nil, fmt.Errorf("set both an open and a close time, or mark the day as closed")
+		}
+		if !parseTimeVal(*input.OpenTime).Before(parseTimeVal(*input.CloseTime)) {
+			return nil, fmt.Errorf("closing time must be after opening time")
+		}
+	}
+
+	existing.Name = strings.TrimSpace(input.Name)
+	existing.IsYearly = input.IsYearly
+	existing.SpecialDate = date
+	existing.IsClosed = input.IsClosed
+	if input.IsClosed {
+		existing.OpenTime = nil
+		existing.CloseTime = nil
+	} else {
+		open := parseTimeVal(*input.OpenTime)
+		close := parseTimeVal(*input.CloseTime)
+		existing.OpenTime = &open
+		existing.CloseTime = &close
+	}
+	existing.UpdatedAt = time.Now()
+	existing.UpdatedAction = "UPDATE"
+	if err := s.BookingRepository.UpdatePractitionerSpecialHours(ctx, existing); err != nil {
+		return nil, err
+	}
+	return existing, nil
+}
+
+func (s *BookingService) DeletePractitionerSpecialHours(ctx context.Context, id string) (bool, error) {
+	existing, err := s.BookingRepository.FindPractitionerSpecialHoursByID(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if existing == nil {
+		return false, nil
+	}
+	existing.IsActive = false
+	existing.UpdatedAt = time.Now()
+	existing.UpdatedAction = "DELETE"
+	if err := s.BookingRepository.UpdatePractitionerSpecialHours(ctx, existing); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // resolveSpecialDate turns a month/day pair into a stored date. Yearly
 // entries use a leap year (2000) as a stable placeholder so Feb 29 is valid;
-// one-off entries use the upcoming occurrence (this year, or next if past).
+// one-off entries use the given year (defaulting to the upcoming occurrence).
 func resolveSpecialDate(input model.BranchSpecialHoursInput) (time.Time, error) {
 	if input.Month < 1 || input.Month > 12 {
 		return time.Time{}, fmt.Errorf("month must be between 1 and 12")
@@ -321,12 +456,14 @@ func resolveSpecialDate(input model.BranchSpecialHoursInput) (time.Time, error) 
 	year := time.Now().UTC().Year()
 	if input.IsYearly {
 		year = 2000
+	} else if input.Year != nil && *input.Year >= 1900 && *input.Year <= 2100 {
+		year = *input.Year
 	}
 	date := time.Date(year, time.Month(input.Month), input.Day, 0, 0, 0, 0, time.UTC)
 	if date.Month() != time.Month(input.Month) || date.Day() != input.Day {
 		return time.Time{}, fmt.Errorf("that day does not exist in the selected month")
 	}
-	if !input.IsYearly {
+	if !input.IsYearly && input.Year == nil {
 		today := time.Now().UTC().Truncate(24 * time.Hour)
 		if date.Before(today) {
 			date = date.AddDate(1, 0, 0)
@@ -338,10 +475,16 @@ func resolveSpecialDate(input model.BranchSpecialHoursInput) (time.Time, error) 
 // specialHoursMatchDay reports whether a stored special schedule applies to
 // the given date: yearly rows match month/day, one-off rows match the date.
 func specialHoursMatchDay(row *db.BunBranchSpecialHours, date time.Time) bool {
-	if row.IsYearly {
-		return row.SpecialDate.Month() == date.Month() && row.SpecialDate.Day() == date.Day()
+	return specialDateMatchesDay(row.IsYearly, row.SpecialDate, date)
+}
+
+// specialDateMatchesDay is the shared matcher behind branch and practitioner
+// specials: yearly entries repeat on month/day, one-offs match the full date.
+func specialDateMatchesDay(isYearly bool, specialDate, date time.Time) bool {
+	if isYearly {
+		return specialDate.Month() == date.Month() && specialDate.Day() == date.Day()
 	}
-	return row.SpecialDate.Format("2006-01-02") == date.Format("2006-01-02")
+	return specialDate.Format("2006-01-02") == date.Format("2006-01-02")
 }
 
 // Branch hours enforcement
@@ -561,33 +704,76 @@ func (s *BookingService) GetPractitionerAvailabilities(ctx context.Context, bran
 
 func (s *BookingService) CreatePractitionerAvailability(ctx context.Context, input model.PractitionerAvailabilityInput) (*db.BunPractitionerAvailability, error) {
 	tctx := sharedCtx.FromContext(ctx)
+	if input.DayOfWeek < 0 || input.DayOfWeek > 6 {
+		return nil, fmt.Errorf("day_of_week must be between 0 (Monday) and 6 (Sunday)")
+	}
 	now := time.Now()
+	from := parseTimeVal(input.OpenTime)
+	to := parseTimeVal(input.CloseTime)
+	if !from.Before(to) {
+		return nil, fmt.Errorf("closing time must be after opening time")
+	}
 
 	m := &db.BunPractitionerAvailability{
-		ID:            uuid.NewString(),
-		TenantID:      tctx.TenantID,
-		Status:        "ACTIVE",
-		IsActive:      true,
-		CreatedAt:     now,
-		UpdatedAt:     now,
-		CreatedAction: "CREATE",
-		UpdatedAction: "CREATE",
+		ID:             uuid.NewString(),
+		TenantID:       tctx.TenantID,
+		PractitionerID: input.PractitionerID,
+		RecurrenceRule: rruleFromDay(input.DayOfWeek),
+		AvailableFrom:  from,
+		AvailableTo:    to,
+		EffectiveFrom:  time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC),
+		Status:         "ACTIVE",
+		IsActive:       true,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+		CreatedAction:  "CREATE",
+		UpdatedAction:  "CREATE",
 	}
-	m.PractitionerID = input.PractitionerID
-	if t, err := time.Parse(time.RFC3339, input.StartTime); err == nil {
-		m.AvailableFrom = t
-	}
-	if t, err := time.Parse(time.RFC3339, input.EndTime); err == nil {
-		m.AvailableTo = t
-	}
-	effFrom := time.Date(m.AvailableFrom.Year(), m.AvailableFrom.Month(), m.AvailableFrom.Day(), 0, 0, 0, 0, time.UTC)
-	m.EffectiveFrom = effFrom
-
 	if err := s.BookingRepository.CreatePractitionerAvailability(ctx, m); err != nil {
 		return nil, err
 	}
 	s.cacheDel(ctx, cache.Key("booking", "practitioner_availability", m.ID))
 	return m, nil
+}
+
+func (s *BookingService) UpdatePractitionerAvailability(ctx context.Context, id string, input model.PractitionerAvailabilityUpdateInput) (*db.BunPractitionerAvailability, error) {
+	existing, err := s.BookingRepository.FindPractitionerAvailabilityByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, fmt.Errorf("practitioner availability not found")
+	}
+	if input.DayOfWeek != nil {
+		if *input.DayOfWeek < 0 || *input.DayOfWeek > 6 {
+			return nil, fmt.Errorf("day_of_week must be between 0 (Monday) and 6 (Sunday)")
+		}
+		existing.RecurrenceRule = rruleFromDay(*input.DayOfWeek)
+	}
+	if input.OpenTime != nil {
+		existing.AvailableFrom = parseTimeVal(*input.OpenTime)
+	}
+	if input.CloseTime != nil {
+		existing.AvailableTo = parseTimeVal(*input.CloseTime)
+	}
+	if !existing.AvailableFrom.Before(existing.AvailableTo) {
+		return nil, fmt.Errorf("closing time must be after opening time")
+	}
+	if input.IsActive != nil {
+		existing.IsActive = *input.IsActive
+		if *input.IsActive {
+			existing.Status = "ACTIVE"
+		} else {
+			existing.Status = "INACTIVE"
+		}
+	}
+	existing.UpdatedAt = time.Now()
+	existing.UpdatedAction = "UPDATE"
+	if err := s.BookingRepository.UpdatePractitionerAvailability(ctx, existing); err != nil {
+		return nil, err
+	}
+	s.cacheDel(ctx, cache.Key("booking", "practitioner_availability", id))
+	return existing, nil
 }
 
 func (s *BookingService) DeletePractitionerAvailability(ctx context.Context, id string) (bool, error) {
@@ -607,6 +793,160 @@ func (s *BookingService) DeletePractitionerAvailability(ctx context.Context, id 
 	}
 	s.cacheDel(ctx, cache.Key("booking", "practitioner_availability", id))
 	return true, nil
+}
+
+// PractitionerHours
+
+// GetPractitionerHours returns the active weekly working rows for one
+// practitioner. Rows may cover several weekdays (BYDAY=MO,TU,…).
+func (s *BookingService) GetPractitionerHours(ctx context.Context, practitionerID string) ([]*db.BunPractitionerAvailability, error) {
+	return s.BookingRepository.FindPractitionerAvailabilitiesByPractitioner(ctx, practitionerID)
+}
+
+// SetPractitionerHours replaces a practitioner's weekly schedule with one
+// row per given weekday. Passing no days clears the schedule, which means
+// "no personal limit" and leaves the branch hours in charge.
+func (s *BookingService) SetPractitionerHours(ctx context.Context, practitionerID string, days []model.PractitionerDayInput) ([]*db.BunPractitionerAvailability, error) {
+	tctx := sharedCtx.FromContext(ctx)
+
+	existing, err := s.BookingRepository.FindPractitionerAvailabilitiesByPractitioner(ctx, practitionerID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	for _, row := range existing {
+		if !row.IsActive {
+			continue
+		}
+		row.IsActive = false
+		row.Status = "INACTIVE"
+		row.UpdatedAt = now
+		row.UpdatedAction = "DELETE"
+		if err := s.BookingRepository.UpdatePractitionerAvailability(ctx, row); err != nil {
+			return nil, err
+		}
+		s.cacheDel(ctx, cache.Key("booking", "practitioner_availability", row.ID))
+	}
+
+	seen := map[int]bool{}
+	out := make([]*db.BunPractitionerAvailability, 0, len(days))
+	for _, day := range days {
+		if day.DayOfWeek < 0 || day.DayOfWeek > 6 || seen[day.DayOfWeek] {
+			continue
+		}
+		open := parseTimeVal(day.OpenTime)
+		close := parseTimeVal(day.CloseTime)
+		if !open.Before(close) {
+			return nil, fmt.Errorf("%s: closing time must be after opening time", dayNames[day.DayOfWeek])
+		}
+		seen[day.DayOfWeek] = true
+		row := &db.BunPractitionerAvailability{
+			ID:             uuid.NewString(),
+			TenantID:       tctx.TenantID,
+			PractitionerID: practitionerID,
+			RecurrenceRule: rruleFromDay(day.DayOfWeek),
+			AvailableFrom:  open,
+			AvailableTo:    close,
+			EffectiveFrom:  time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC),
+			Status:         "ACTIVE",
+			IsActive:       true,
+			CreatedAt:      now,
+			UpdatedAt:      now,
+			CreatedAction:  "SET_HOURS",
+			UpdatedAction:  "SET_HOURS",
+		}
+		if err := s.BookingRepository.CreatePractitionerAvailability(ctx, row); err != nil {
+			return nil, err
+		}
+		s.cacheDel(ctx, cache.Key("booking", "practitioner_availability", row.ID))
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+// validateWithinPractitionerHours rejects appointments outside a
+// practitioner's own working schedule. Practitioners without a schedule are
+// limited only by the branch hours.
+func (s *BookingService) validateWithinPractitionerHours(ctx context.Context, branchID, practitionerID string, startAt, endAt time.Time) error {
+	if practitionerID == "" {
+		return nil
+	}
+	rows, err := s.BookingRepository.FindPractitionerAvailabilitiesByPractitioner(ctx, practitionerID)
+	if err != nil {
+		return err
+	}
+	active := make([]*db.BunPractitionerAvailability, 0, len(rows))
+	for _, row := range rows {
+		if row.IsActive && row.Status == "ACTIVE" && !row.AvailableFrom.IsZero() && !row.AvailableTo.IsZero() && row.RecurrenceRule != "" {
+			active = append(active, row)
+		}
+	}
+	if len(active) == 0 {
+		return nil
+	}
+
+	loc := s.branchLocation(ctx, branchID)
+	localStart := startAt.In(loc)
+	localEnd := endAt.In(loc)
+	if localStart.Year() != localEnd.Year() || localStart.YearDay() != localEnd.YearDay() {
+		return fmt.Errorf("appointments must start and end on the same day")
+	}
+
+	day := (int(localStart.Weekday()) + 6) % 7
+	startMin := localStart.Hour()*60 + localStart.Minute()
+	endMin := localEnd.Hour()*60 + localEnd.Minute()
+
+	// A practitioner special (leave / special cover) wins over the weekly
+	// schedule for that date, same as branch specials do for branch hours.
+	specials, err := s.BookingRepository.FindPractitionerSpecialHoursByPractitioner(ctx, practitionerID)
+	if err != nil {
+		return err
+	}
+	dateKey := localStart.Format("2006-01-02")
+	for _, sp := range specials {
+		if !specialDateMatchesDay(sp.IsYearly, sp.SpecialDate, localStart) {
+			continue
+		}
+		if sp.IsClosed {
+			name := strings.TrimSpace(sp.Name)
+			if name == "" {
+				name = "time off"
+			}
+			return fmt.Errorf("practitioner is unavailable on %s (%s)", dateKey, name)
+		}
+		if sp.OpenTime == nil || sp.CloseTime == nil {
+			return nil // special opening with no time limit
+		}
+		openMin := wallClockMinutes(*sp.OpenTime)
+		closeMin := wallClockMinutes(*sp.CloseTime)
+		if closeMin > openMin && startMin >= openMin && endMin <= closeMin {
+			return nil
+		}
+		return fmt.Errorf("appointment %s-%s is outside practitioner special hours on %s (%s-%s)",
+			formatMinutes(startMin), formatMinutes(endMin), dateKey,
+			formatMinutes(openMin), formatMinutes(closeMin))
+	}
+
+	var windows []string
+	for _, row := range active {
+		if !ruleCoversDay(row.RecurrenceRule, day) {
+			continue
+		}
+		openMin := wallClockMinutes(row.AvailableFrom)
+		closeMin := wallClockMinutes(row.AvailableTo)
+		if closeMin <= openMin {
+			continue
+		}
+		if startMin >= openMin && endMin <= closeMin {
+			return nil
+		}
+		windows = append(windows, formatMinutes(openMin)+"-"+formatMinutes(closeMin))
+	}
+
+	if len(windows) == 0 {
+		return fmt.Errorf("practitioner is not scheduled on %s", dayNames[day])
+	}
+	return fmt.Errorf("practitioner is only scheduled %s on %s", strings.Join(windows, ", "), dayNames[day])
 }
 
 // ScheduleTemplate
@@ -884,6 +1224,9 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 	if err := s.validateWithinBranchHours(ctx, tctx.BranchID, startAt, endAt); err != nil {
 		return nil, err
 	}
+	if err := s.validateWithinPractitionerHours(ctx, tctx.BranchID, input.PractitionerID, startAt, endAt); err != nil {
+		return nil, err
+	}
 
 	notes := ""
 	if input.Note != nil {
@@ -1134,6 +1477,14 @@ func (s *BookingService) RescheduleAppointment(ctx context.Context, id string, i
 	}
 
 	if err := s.validateWithinBranchHours(ctx, existing.BranchID, startAt, endAt); err != nil {
+		return nil, err
+	}
+
+	practitionerForCheck := ptrStr(existing.PractitionerID)
+	if input.PractitionerID != nil && *input.PractitionerID != "" {
+		practitionerForCheck = *input.PractitionerID
+	}
+	if err := s.validateWithinPractitionerHours(ctx, existing.BranchID, practitionerForCheck, startAt, endAt); err != nil {
 		return nil, err
 	}
 
@@ -1453,11 +1804,30 @@ func daysFromRRULE(rrule string) []int {
 	return out
 }
 
+// DaysFromRRule expands a BYDAY list into weekday indexes (Monday = 0 …
+// Sunday = 6). Exported so GraphQL resolvers can expose the days a row
+// covers; reading the whole rule (not a substring scan) avoids matching the
+// "WE" inside "FREQ=WEEKLY".
+func DaysFromRRule(rrule string) []int {
+	const marker = "BYDAY="
+	idx := strings.Index(rrule, marker)
+	if idx < 0 {
+		return nil
+	}
+	var out []int
+	for _, code := range strings.Split(rrule[idx+len(marker):], ",") {
+		if d, ok := rruleToDay[strings.TrimSpace(code)]; ok {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // ruleCoversDay reports whether a branch-hours row applies to a weekday.
 // Matching must read the whole BYDAY list — scanning the rule for a code
 // would also match "WE" inside "FREQ=WEEKLY".
 func ruleCoversDay(rrule string, day int) bool {
-	for _, d := range daysFromRRULE(rrule) {
+	for _, d := range DaysFromRRule(rrule) {
 		if d == day {
 			return true
 		}

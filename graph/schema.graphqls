@@ -393,9 +393,12 @@ type PractitionerAvailability {
   id: ID!
   branch_id: ID!
   practitioner_id: ID!
+  days_of_week: [Int!]!
+  open_time: String
+  close_time: String
+  is_active: Boolean!
   start_time: DateTime!
   end_time: DateTime!
-  is_active: Boolean!
   created_at: DateTime!
   updated_at: DateTime
   created_by: ID
@@ -595,6 +598,7 @@ input BranchSpecialHoursInput {
   month: Int!
   day: Int!
   is_yearly: Boolean!
+  year: Int
   is_closed: Boolean!
   open_time: String
   close_time: String
@@ -607,6 +611,33 @@ input BranchHoursUpdateInput {
   is_active: Boolean
 }
 
+# Date-specific override of a practitioner's weekly availability
+# (leave, holiday cover, or a special cover window).
+type PractitionerSpecialHours {
+  id: ID!
+  practitioner_id: ID!
+  name: String!
+  is_yearly: Boolean!
+  month: Int!
+  day: Int!
+  date: String!
+  is_closed: Boolean!
+  open_time: String
+  close_time: String
+  is_active: Boolean!
+}
+
+input PractitionerSpecialHoursInput {
+  name: String!
+  month: Int!
+  day: Int!
+  is_yearly: Boolean!
+  year: Int
+  is_closed: Boolean!
+  open_time: String
+  close_time: String
+}
+
 input PractitionerBranchInput {
   practitioner_id: ID!
   role: String
@@ -614,8 +645,25 @@ input PractitionerBranchInput {
 
 input PractitionerAvailabilityInput {
   practitioner_id: ID!
-  start_time: DateTime!
-  end_time: DateTime!
+  day_of_week: Int!
+  open_time: String!
+  close_time: String!
+}
+
+input PractitionerAvailabilityUpdateInput {
+  day_of_week: Int
+  open_time: String
+  close_time: String
+  is_active: Boolean
+}
+
+# One weekday of a practitioner's weekly working schedule (Monday = 0).
+# Omitting a day, or passing an empty list, means the practitioner is off
+# that day.
+input PractitionerDayInput {
+  day_of_week: Int!
+  open_time: String!
+  close_time: String!
 }
 
 input ScheduleTemplateInput {
@@ -820,6 +868,9 @@ type Query {
   practitionerBranches(branch_id: ID, role: String): [PractitionerBranch!]!
   practitionerAvailability(id: ID!): PractitionerAvailability
   practitionerAvailabilities(branch_id: ID, practitioner_id: ID): [PractitionerAvailability!]!
+  practitionerHours(practitioner_id: ID!): [PractitionerAvailability!]!
+  practitionerSpecialHours(practitioner_id: ID!): [PractitionerSpecialHours!]!
+  practitionerSpecialHoursByBranch(branch_id: ID!): [PractitionerSpecialHours!]!
   scheduleTemplate(id: ID!): ScheduleTemplate
   scheduleTemplates(branch_id: ID, practitioner_id: ID): [ScheduleTemplate!]!
   appointmentSlot(id: ID!): AppointmentSlot
@@ -898,7 +949,13 @@ type Mutation {
   createPractitionerBranch(input: PractitionerBranchInput!): PractitionerBranch!
   deletePractitionerBranch(id: ID!): Boolean!
   createPractitionerAvailability(input: PractitionerAvailabilityInput!): PractitionerAvailability!
+  updatePractitionerAvailability(id: ID!, input: PractitionerAvailabilityUpdateInput!): PractitionerAvailability!
   deletePractitionerAvailability(id: ID!): Boolean!
+  # Replace a practitioner's whole weekly working schedule in one call.
+  setPractitionerHours(practitioner_id: ID!, days: [PractitionerDayInput!]!): [PractitionerAvailability!]!
+  createPractitionerSpecialHours(practitioner_id: ID!, input: PractitionerSpecialHoursInput!): PractitionerSpecialHours!
+  updatePractitionerSpecialHours(id: ID!, input: PractitionerSpecialHoursInput!): PractitionerSpecialHours!
+  deletePractitionerSpecialHours(id: ID!): Boolean!
   createScheduleTemplate(input: ScheduleTemplateInput!): ScheduleTemplate!
   updateScheduleTemplate(id: ID!, input: ScheduleTemplateUpdateInput!): ScheduleTemplate!
   deleteScheduleTemplate(id: ID!): Boolean!

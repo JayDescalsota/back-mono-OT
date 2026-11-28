@@ -8,13 +8,13 @@ package graph
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/clinicmanager/graph/generated"
 	"github.com/clinicmanager/graph/model"
 	"github.com/clinicmanager/services/booking/db"
 	bookingmodel "github.com/clinicmanager/services/booking/graph/model"
+	bookingservice "github.com/clinicmanager/services/booking/service"
 	db3 "github.com/clinicmanager/services/messaging/db"
 	messagingmodel "github.com/clinicmanager/services/messaging/graph/model"
 	db1 "github.com/clinicmanager/services/patient/db"
@@ -167,32 +167,11 @@ func (r *branchResolver) Address(ctx context.Context, obj *db2.BunBranch) (*db2.
 
 // DayOfWeek is the resolver for the day_of_week field.
 func (r *branchHoursResolver) DayOfWeek(ctx context.Context, obj *db.BunBranchHours) (int, error) {
-	// Read only the BYDAY part — "WEEKLY" also contains "WE", which used to
-	// make every non-Monday row report Wednesday.
-	rule := obj.RecurrenceRule
-	const marker = "BYDAY="
-	idx := strings.Index(rule, marker)
-	if idx < 0 {
+	days := bookingservice.DaysFromRRule(obj.RecurrenceRule)
+	if len(days) == 0 {
 		return 0, nil
 	}
-	code := strings.SplitN(rule[idx+len(marker):], ",", 2)[0]
-	switch strings.TrimSpace(code) {
-	case "MO":
-		return 0, nil
-	case "TU":
-		return 1, nil
-	case "WE":
-		return 2, nil
-	case "TH":
-		return 3, nil
-	case "FR":
-		return 4, nil
-	case "SA":
-		return 5, nil
-	case "SU":
-		return 6, nil
-	}
-	return 0, nil
+	return days[0], nil
 }
 
 // OpenTime is the resolver for the open_time field.
@@ -743,9 +722,34 @@ func (r *mutationResolver) CreatePractitionerAvailability(ctx context.Context, i
 	return r.BookingService.CreatePractitionerAvailability(ctx, mustToSvc[bookingmodel.PractitionerAvailabilityInput](input))
 }
 
+// UpdatePractitionerAvailability is the resolver for the updatePractitionerAvailability field.
+func (r *mutationResolver) UpdatePractitionerAvailability(ctx context.Context, id string, input model.PractitionerAvailabilityUpdateInput) (*db.BunPractitionerAvailability, error) {
+	return r.BookingService.UpdatePractitionerAvailability(ctx, id, mustToSvc[bookingmodel.PractitionerAvailabilityUpdateInput](input))
+}
+
 // DeletePractitionerAvailability is the resolver for the deletePractitionerAvailability field.
 func (r *mutationResolver) DeletePractitionerAvailability(ctx context.Context, id string) (bool, error) {
 	return r.BookingService.DeletePractitionerAvailability(ctx, id)
+}
+
+// SetPractitionerHours is the resolver for the setPractitionerHours field.
+func (r *mutationResolver) SetPractitionerHours(ctx context.Context, practitionerID string, days []*model.PractitionerDayInput) ([]*db.BunPractitionerAvailability, error) {
+	return r.BookingService.SetPractitionerHours(ctx, practitionerID, mustToSvc[[]bookingmodel.PractitionerDayInput](days))
+}
+
+// CreatePractitionerSpecialHours is the resolver for the createPractitionerSpecialHours field.
+func (r *mutationResolver) CreatePractitionerSpecialHours(ctx context.Context, practitionerID string, input model.PractitionerSpecialHoursInput) (*db.BunPractitionerSpecialHours, error) {
+	return r.BookingService.CreatePractitionerSpecialHours(ctx, practitionerID, mustToSvc[bookingmodel.PractitionerSpecialHoursInput](input))
+}
+
+// UpdatePractitionerSpecialHours is the resolver for the updatePractitionerSpecialHours field.
+func (r *mutationResolver) UpdatePractitionerSpecialHours(ctx context.Context, id string, input model.PractitionerSpecialHoursInput) (*db.BunPractitionerSpecialHours, error) {
+	return r.BookingService.UpdatePractitionerSpecialHours(ctx, id, mustToSvc[bookingmodel.PractitionerSpecialHoursInput](input))
+}
+
+// DeletePractitionerSpecialHours is the resolver for the deletePractitionerSpecialHours field.
+func (r *mutationResolver) DeletePractitionerSpecialHours(ctx context.Context, id string) (bool, error) {
+	return r.BookingService.DeletePractitionerSpecialHours(ctx, id)
 }
 
 // CreateScheduleTemplate is the resolver for the createScheduleTemplate field.
@@ -982,6 +986,33 @@ func (r *practitionerAvailabilityResolver) BranchID(ctx context.Context, obj *db
 	return "", nil
 }
 
+// DaysOfWeek is the resolver for the days_of_week field.
+func (r *practitionerAvailabilityResolver) DaysOfWeek(ctx context.Context, obj *db.BunPractitionerAvailability) ([]int, error) {
+	days := bookingservice.DaysFromRRule(obj.RecurrenceRule)
+	if days == nil {
+		return []int{}, nil
+	}
+	return days, nil
+}
+
+// OpenTime is the resolver for the open_time field.
+func (r *practitionerAvailabilityResolver) OpenTime(ctx context.Context, obj *db.BunPractitionerAvailability) (*string, error) {
+	if obj.AvailableFrom.IsZero() {
+		return nil, nil
+	}
+	s := obj.AvailableFrom.UTC().Format("15:04")
+	return &s, nil
+}
+
+// CloseTime is the resolver for the close_time field.
+func (r *practitionerAvailabilityResolver) CloseTime(ctx context.Context, obj *db.BunPractitionerAvailability) (*string, error) {
+	if obj.AvailableTo.IsZero() {
+		return nil, nil
+	}
+	s := obj.AvailableTo.UTC().Format("15:04")
+	return &s, nil
+}
+
 // StartTime is the resolver for the start_time field.
 func (r *practitionerAvailabilityResolver) StartTime(ctx context.Context, obj *db.BunPractitionerAvailability) (string, error) {
 	return obj.AvailableFrom.Format(time.RFC3339), nil
@@ -1028,6 +1059,39 @@ func (r *practitionerBranchResolver) UpdatedAt(ctx context.Context, obj *db.BunP
 // Practitioner is the resolver for the practitioner field.
 func (r *practitionerBranchResolver) Practitioner(ctx context.Context, obj *db.BunPractitionerBranch) (*model.User, error) {
 	return r.Resolver.practitionerUser(ctx, &obj.PractitionerID)
+}
+
+// Month is the resolver for the month field.
+func (r *practitionerSpecialHoursResolver) Month(ctx context.Context, obj *db.BunPractitionerSpecialHours) (int, error) {
+	return int(obj.SpecialDate.Month()), nil
+}
+
+// Day is the resolver for the day field.
+func (r *practitionerSpecialHoursResolver) Day(ctx context.Context, obj *db.BunPractitionerSpecialHours) (int, error) {
+	return obj.SpecialDate.Day(), nil
+}
+
+// Date is the resolver for the date field.
+func (r *practitionerSpecialHoursResolver) Date(ctx context.Context, obj *db.BunPractitionerSpecialHours) (string, error) {
+	return obj.SpecialDate.Format("2006-01-02"), nil
+}
+
+// OpenTime is the resolver for the open_time field.
+func (r *practitionerSpecialHoursResolver) OpenTime(ctx context.Context, obj *db.BunPractitionerSpecialHours) (*string, error) {
+	if obj.OpenTime == nil || obj.OpenTime.IsZero() {
+		return nil, nil
+	}
+	s := obj.OpenTime.Format("15:04")
+	return &s, nil
+}
+
+// CloseTime is the resolver for the close_time field.
+func (r *practitionerSpecialHoursResolver) CloseTime(ctx context.Context, obj *db.BunPractitionerSpecialHours) (*string, error) {
+	if obj.CloseTime == nil || obj.CloseTime.IsZero() {
+		return nil, nil
+	}
+	s := obj.CloseTime.Format("15:04")
+	return &s, nil
 }
 
 // MeUser is the resolver for the meUser field.
@@ -1265,6 +1329,31 @@ func (r *queryResolver) PractitionerAvailability(ctx context.Context, id string)
 // PractitionerAvailabilities is the resolver for the practitionerAvailabilities field.
 func (r *queryResolver) PractitionerAvailabilities(ctx context.Context, branchID *string, practitionerID *string) ([]*db.BunPractitionerAvailability, error) {
 	return r.BookingService.GetPractitionerAvailabilities(ctx, branchID, practitionerID)
+}
+
+// PractitionerHours is the resolver for the practitionerHours field.
+func (r *queryResolver) PractitionerHours(ctx context.Context, practitionerID string) ([]*db.BunPractitionerAvailability, error) {
+	rows, err := r.BookingService.GetPractitionerHours(ctx, practitionerID)
+	if err != nil {
+		return nil, err
+	}
+	active := make([]*db.BunPractitionerAvailability, 0, len(rows))
+	for _, row := range rows {
+		if row.IsActive {
+			active = append(active, row)
+		}
+	}
+	return active, nil
+}
+
+// PractitionerSpecialHours is the resolver for the practitionerSpecialHours field.
+func (r *queryResolver) PractitionerSpecialHours(ctx context.Context, practitionerID string) ([]*db.BunPractitionerSpecialHours, error) {
+	return r.BookingService.GetPractitionerSpecialHours(ctx, practitionerID)
+}
+
+// PractitionerSpecialHoursByBranch is the resolver for the practitionerSpecialHoursByBranch field.
+func (r *queryResolver) PractitionerSpecialHoursByBranch(ctx context.Context, branchID string) ([]*db.BunPractitionerSpecialHours, error) {
+	return r.BookingService.GetPractitionerSpecialHoursByBranch(ctx, branchID)
 }
 
 // ScheduleTemplate is the resolver for the scheduleTemplate field.
@@ -1717,6 +1806,11 @@ func (r *Resolver) PractitionerBranch() generated.PractitionerBranchResolver {
 	return &practitionerBranchResolver{r}
 }
 
+// PractitionerSpecialHours returns generated.PractitionerSpecialHoursResolver implementation.
+func (r *Resolver) PractitionerSpecialHours() generated.PractitionerSpecialHoursResolver {
+	return &practitionerSpecialHoursResolver{r}
+}
+
 // Query returns generated.QueryResolver implementation.
 func (r *Resolver) Query() generated.QueryResolver { return &queryResolver{r} }
 
@@ -1752,6 +1846,7 @@ type (
 	patientResolver                  struct{ *Resolver }
 	practitionerAvailabilityResolver struct{ *Resolver }
 	practitionerBranchResolver       struct{ *Resolver }
+	practitionerSpecialHoursResolver struct{ *Resolver }
 	queryResolver                    struct{ *Resolver }
 	scheduleExceptionResolver        struct{ *Resolver }
 	scheduleTemplateResolver         struct{ *Resolver }

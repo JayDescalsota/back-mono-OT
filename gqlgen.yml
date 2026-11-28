@@ -40,6 +40,8 @@ models:
     model: github.com/clinicmanager/services/booking/db.BunPractitionerBranch
   PractitionerAvailability:
     model: github.com/clinicmanager/services/booking/db.BunPractitionerAvailability
+  PractitionerSpecialHours:
+    model: github.com/clinicmanager/services/booking/db.BunPractitionerSpecialHours
   ScheduleTemplate:
     model: github.com/clinicmanager/services/booking/db.BunScheduleTemplate
   AppointmentType:

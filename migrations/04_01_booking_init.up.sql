@@ -217,6 +217,33 @@ CREATE TABLE IF NOT EXISTS booking_branch_special_hours (
 
 CREATE INDEX idx_booking_branch_special_hours_branch ON booking_branch_special_hours (branch_id, special_date);
 
+-- Date-specific practitioner overrides (leave, holiday cover, special cover).
+-- One row per practitioner/date; overrides that practitioner's weekly
+-- availability for that day, independently of branch specials.
+CREATE TABLE IF NOT EXISTS booking_practitioner_special_hours (
+    id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL,
+    practitioner_id UUID NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    is_yearly BOOLEAN NOT NULL DEFAULT false,
+    special_date DATE NOT NULL,
+    is_closed BOOLEAN NOT NULL DEFAULT false,
+    open_time TIMESTAMPTZ,
+    close_time TIMESTAMPTZ,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by UUID,
+    created_action TEXT NOT NULL DEFAULT '',
+    updated_by UUID,
+    updated_action TEXT NOT NULL DEFAULT '',
+
+    UNIQUE (practitioner_id, special_date)
+);
+
+CREATE INDEX idx_booking_practitioner_special_hours_practitioner ON booking_practitioner_special_hours (practitioner_id, special_date);
+
 -- Appointment type lookup for the New Appointment modal.
 CREATE TABLE booking_appointment_types (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

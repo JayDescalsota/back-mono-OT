@@ -251,13 +251,18 @@ func TestGetUserByID_SuperAdmin(t *testing.T) {
 	}
 }
 
-func TestGetUserByID_NotSuperAdmin(t *testing.T) {
+func TestGetUserByID_AuthenticatedUser(t *testing.T) {
 	mock := defaultMock()
 	myID := uuid.New().String()
+	targetID := uuid.New().String()
+	targetUser := userStub(targetID, "target@test.com")
 
 	mock.findByIDFn = func(_ context.Context, uid string) (*models.User, error) {
 		if uid == myID {
 			return userStub(myID, "user@test.com"), nil
+		}
+		if uid == targetID {
+			return targetUser, nil
 		}
 		return nil, nil
 	}
@@ -266,9 +271,12 @@ func TestGetUserByID_NotSuperAdmin(t *testing.T) {
 	}
 
 	svc := service.NewUserService(mock, currentUser(myID), nil)
-	_, err := svc.GetUserByID(context.Background(), uuid.New().String())
-	if err == nil {
-		t.Fatal("expected forbidden error for non-super-admin")
+	user, err := svc.GetUserByID(context.Background(), targetID)
+	if err != nil {
+		t.Fatalf("expected authenticated user to read user, got error: %v", err)
+	}
+	if user.Email != "target@test.com" {
+		t.Errorf("expected target@test.com, got %s", user.Email)
 	}
 }
 
