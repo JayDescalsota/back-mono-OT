@@ -14,14 +14,14 @@ VALUES
     ('b1b2c3d4-0004-4000-8000-000000000004', 'a1b2c3d4-0002-4000-8000-000000000002', 'Branch B2')
 ON CONFLICT (id) DO NOTHING;
 
--- System roles (shared across all tenants and branches)
+-- Standard branch roles
 INSERT INTO tenant_roles (tenant_id, branch_id, name, description, is_system_role, is_active)
 SELECT 
     b.tenant_id, 
     b.id, 
     r.name, 
     r.description, 
-    true,
+    false,
     true
 FROM tenant_branches b
 CROSS JOIN (
@@ -101,7 +101,7 @@ CROSS JOIN (VALUES
 ) AS r(resource, description)
 ON CONFLICT DO NOTHING;
 
--- Seed tenant_role_permissions for system roles
+-- Seed tenant_role_permissions for standard branch roles
 -- branch_admin gets all permissions in the branch
 INSERT INTO tenant_role_permissions (role_id, permission_id)
 SELECT r.id, p.id

@@ -121,6 +121,13 @@ type CancelAppointmentInput struct {
 	Reason string `json:"reason"`
 }
 
+type CreateAppointmentTypeInput struct {
+	Code           *string  `json:"code,omitempty"`
+	Name           string   `json:"name"`
+	DisciplineMode string   `json:"disciplineMode"`
+	DisciplineIds  []string `json:"disciplineIds"`
+}
+
 type CreateBranchInput struct {
 	TenantID string  `json:"tenantId"`
 	Name     string  `json:"name"`
@@ -146,10 +153,20 @@ type CreateTenantRoleInput struct {
 	Description *string `json:"description,omitempty"`
 }
 
+type CreateTherapyDisciplineInput struct {
+	Name string `json:"name"`
+}
+
 type CreateUserInput struct {
 	Email    string            `json:"email"`
 	Password string            `json:"password"`
 	Profile  *UserProfileInput `json:"profile,omitempty"`
+}
+
+type FormTemplateInput struct {
+	Title  string `json:"title"`
+	Type   string `json:"type"`
+	Schema string `json:"schema"`
 }
 
 type GoalInput struct {
@@ -378,6 +395,13 @@ type SoapNoteInput struct {
 	Objective  *string `json:"objective,omitempty"`
 	Assessment *string `json:"assessment,omitempty"`
 	Plan       *string `json:"plan,omitempty"`
+}
+
+type SubmitFormTemplateInput struct {
+	TemplateID  string  `json:"templateId"`
+	Values      string  `json:"values"`
+	ContextType *string `json:"contextType,omitempty"`
+	ContextID   *string `json:"contextId,omitempty"`
 }
 
 type TenantInvite struct {

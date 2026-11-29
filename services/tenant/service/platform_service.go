@@ -34,14 +34,14 @@ var validTenantStatuses = map[string]bool{TenantStatusActive: true, TenantStatus
 // slugFormat keeps slugs URL-safe: lowercase letters, numbers, hyphens.
 var slugFormat = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
-// systemRoleSeed is the canonical role list, copied from the 02_02 seed
-// migration. New branches get exactly these roles.
-type systemRoleSeed struct {
+// branchRoleSeed is the canonical branch role list, copied from the 02_02
+// seed migration. New branches get exactly these non-system roles.
+type branchRoleSeed struct {
 	name        string
 	description string
 }
 
-var systemRolesSeed = []systemRoleSeed{
+var branchRolesSeed = []branchRoleSeed{
 	{"branch_admin", "Branch administrator with full access"},
 	{"therapist", "Occupational therapist"},
 	{"guardian", "Patient guardian/parent"},
@@ -104,6 +104,8 @@ var accessPermissionsSeed = []permissionSeed{
 	{"admin.access-management", "access", "branch", "Manage access control"},
 	{"admin.user-management", "access", "branch", "Manage users"},
 	{"admin.appearance", "access", "branch", "Manage appearance"},
+	{"admin.services", "access", "branch", "Manage service offerings"},
+	{"admin.templates", "access", "branch", "Manage templates"},
 	{"settings", "access", "branch", "Open settings"},
 }
 
@@ -168,12 +170,18 @@ var modulePermissionsSeed = []permissionSeed{
 	{"admin.appearance", "read", "branch", "View appearance settings"},
 	{"admin.appearance", "write", "branch", "Edit appearance settings"},
 	{"admin.appearance", "delete", "branch", "Reset appearance settings"},
+	{"admin.services", "read", "branch", "View service management"},
+	{"admin.services", "write", "branch", "Manage service offerings and prices"},
+	{"admin.services", "delete", "branch", "Remove branch service offerings"},
+	{"admin.templates", "read", "branch", "View branch templates"},
+	{"admin.templates", "write", "branch", "Create and edit branch templates"},
+	{"admin.templates", "delete", "branch", "Archive branch templates"},
 	{"settings", "read", "branch", "View settings"},
 	{"settings", "write", "branch", "Edit settings"},
 	{"settings", "delete", "branch", "Reset settings"},
 }
 
-// rolePermissionRule decides which permissions a system role gets, mirroring
+// rolePermissionRule decides which permissions a seeded branch role gets, mirroring
 // the 02_02 seed mapping. Returning ("*", "*") means "every permission".
 func rolePermissionRule(roleName string) (resources []string, actions []string, all bool) {
 	switch roleName {
@@ -483,12 +491,12 @@ func SeedPermissionDefinitionCount() int {
 	return len(basePermissionsSeed) + len(accessPermissionsSeed) + len(modulePermissionsSeed)
 }
 
-// SeedBranchDefaults makes sure a branch has the 7 system roles, all
+// SeedBranchDefaults makes sure a branch has the 7 standard roles, all
 // permission definitions (see SeedPermissionDefinitionCount), and the
 // default role→permission mapping. It only
 // fills gaps: roles that already have permissions are left untouched, so
 // re-running it never wipes custom access setups. Safe to call on any
-// branch, new or old. Returns the branch's system roles afterwards.
+// branch, new or old. Returns the branch's standard roles afterwards.
 func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string) ([]*db.BunTenantRole, error) {
 	branch, err := s.tenantRepo.FindBranchByID(ctx, branchID)
 	if err != nil {
@@ -511,8 +519,8 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 		actor = &ct.UserID
 	}
 
-	// 1. Create the 7 system roles when missing.
-	for _, seed := range systemRolesSeed {
+	// 1. Create the 7 standard roles when missing.
+	for _, seed := range branchRolesSeed {
 		if _, ok := roleByName[seed.name]; ok {
 			continue
 		}
@@ -523,7 +531,7 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 			Description:  &desc,
 			TenantID:     &branch.TenantID,
 			BranchID:     &branchID,
-			IsSystemRole: true,
+			IsSystemRole: false,
 			IsActive:     true,
 			CreatedBy:    actor,
 			UpdatedBy:    actor,
@@ -542,8 +550,8 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 
 	// 3. Map default permissions onto roles that have none yet.
 	// Roles with existing permissions are skipped to preserve custom setups.
-	result := make([]*db.BunTenantRole, 0, len(systemRolesSeed))
-	for _, seed := range systemRolesSeed {
+	result := make([]*db.BunTenantRole, 0, len(branchRolesSeed))
+	for _, seed := range branchRolesSeed {
 		role := roleByName[seed.name]
 		result = append(result, role)
 		current, err := s.tenantRepo.FindPermissionsByRole(ctx, role.ID)
@@ -561,7 +569,7 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 	return result, nil
 }
 
-// defaultPermissionIDs picks the permission IDs a system role starts with,
+// defaultPermissionIDs picks the permission IDs a seeded branch role starts with,
 // following the same rules as the 02_02 seed migration. Every role
 // additionally gets full assessments access (access/read/write/delete).
 func defaultPermissionIDs(roleName string, perms []*db.BunTenantPermission) []string {

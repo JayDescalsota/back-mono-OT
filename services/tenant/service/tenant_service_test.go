@@ -72,7 +72,7 @@ func testBranch() *db.BunBranch {
 }
 
 func testRole() *db.BunTenantRole {
-	return &db.BunTenantRole{ID: "r1", Name: "therapist", TenantID: strptr("t1"), BranchID: strptr("b1"), IsSystemRole: true, IsActive: true}
+	return &db.BunTenantRole{ID: "r1", Name: "therapist", TenantID: strptr("t1"), BranchID: strptr("b1"), IsActive: true}
 }
 
 func testAssignment() *model.TenantUserAssignment {
@@ -418,7 +418,7 @@ func TestSetRolePermissionsRoleNotFound(t *testing.T) {
 	}
 }
 
-func TestSeedBranchDefaultsIncludeAssessmentsFull(t *testing.T) {
+func TestSeedBranchDefaultsIncludePageModulePermissions(t *testing.T) {
 	f := &fakeRepo{}
 	svc, _, _ := newSvc(f)
 	if _, err := svc.SeedBranchDefaults(context.Background(), "b1"); err != nil {
@@ -446,6 +446,45 @@ func TestSeedBranchDefaultsIncludeAssessmentsFull(t *testing.T) {
 			t.Fatalf("assessments %q not in default role mapping: %v", action, f.replacedPerms)
 		}
 	}
+	templatePermissions := map[string]string{}
+	for _, p := range f.createdPerms {
+		if p.Resource == "admin.templates" {
+			templatePermissions[p.Action] = p.ID
+		}
+	}
+	for _, action := range []string{"access", "read", "write", "delete"} {
+		id, ok := templatePermissions[action]
+		if !ok {
+			t.Fatalf("admin.templates %q definition was not seeded", action)
+		}
+		if !containsString(f.replacedPerms, id) {
+			t.Fatalf("admin.templates %q not in default role mapping", action)
+		}
+	}
+	servicePermissions := map[string]string{}
+	for _, p := range f.createdPerms {
+		if p.Resource == "admin.services" {
+			servicePermissions[p.Action] = p.ID
+		}
+	}
+	for _, action := range []string{"access", "read", "write", "delete"} {
+		id, ok := servicePermissions[action]
+		if !ok {
+			t.Fatalf("admin.services %q definition was not seeded", action)
+		}
+		if !containsString(f.replacedPerms, id) {
+			t.Fatalf("admin.services %q not in default role mapping", action)
+		}
+	}
+}
+
+func containsString(values []string, wanted string) bool {
+	for _, value := range values {
+		if value == wanted {
+			return true
+		}
+	}
+	return false
 }
 
 func TestInviteCreatesPendingInviteAndSendsLink(t *testing.T) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -15,6 +16,8 @@ import (
 	patientservice "github.com/clinicmanager/services/patient/service"
 	paymentrepo "github.com/clinicmanager/services/payment/repository"
 	paymentservice "github.com/clinicmanager/services/payment/service"
+	templaterepo "github.com/clinicmanager/services/template/repository"
+	templateservice "github.com/clinicmanager/services/template/service"
 	tenantrepo "github.com/clinicmanager/services/tenant/repository"
 	tenantservice "github.com/clinicmanager/services/tenant/service"
 	userrepo "github.com/clinicmanager/services/user/repository"
@@ -40,6 +43,7 @@ type Repositories struct {
 	Bookings  *bookingrepo.BookingRepository
 	Messaging *messagingrepo.MessagingRepository
 	Payments  paymentrepo.PaymentRepository
+	Templates *templaterepo.TemplateRepo
 }
 
 // newRepositories builds one repository per domain on the shared DB pool.
@@ -54,6 +58,7 @@ func newRepositories(db *bun.DB) Repositories {
 		Bookings:  bookingrepo.NewBookingRepository(dbSet),
 		Messaging: messagingrepo.NewMessagingRepository(dbSet),
 		Payments:  paymentrepo.NewPaymentRepository(dbSet),
+		Templates: templaterepo.NewTemplateRepo(db),
 	}
 }
 
@@ -67,6 +72,7 @@ type Services struct {
 	Bookings  *bookingservice.BookingService
 	Messaging *messagingservice.MessagingService
 	Payments  *paymentservice.PaymentService
+	Templates *templateservice.TemplateService
 }
 
 // newServices builds the business-logic layer on top of the repositories.
@@ -85,9 +91,86 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 	payments.CancelURL = cfg.PayMongoCancelURL
 
 	tenants := tenantservice.NewTenantService(repos.Tenants, redisClient)
+	templateAuthorization := func(ctx context.Context, action string) error {
+		scope := sharedCtx.FromContext(ctx)
+		if scope.UserID == "" || scope.TenantID == "" || scope.BranchID == "" {
+			return fmt.Errorf("unauthorized: active branch and user required")
+		}
+		assignments, err := tenants.GetAssignmentsByUserAndTenant(ctx, scope.UserID, scope.TenantID)
+		if err != nil {
+			return err
+		}
+		for _, assignment := range assignments {
+			if assignment == nil || !assignment.IsActive || assignment.Branch == nil || assignment.Branch.ID != scope.BranchID || assignment.Role == nil {
+				continue
+			}
+			permissions, err := tenants.GetPermissionsByRole(ctx, assignment.Role.ID)
+			if err != nil {
+				return err
+			}
+			for _, permission := range permissions {
+				if permission.Resource != "admin.templates" {
+					continue
+				}
+				if permission.Action == action ||
+					(action == "read" && (permission.Action == "access" || permission.Action == "write")) {
+					return nil
+				}
+			}
+		}
+		return fmt.Errorf("forbidden: template permission required")
+	}
+	serviceManagementAuthorization := func(ctx context.Context, action string) error {
+		scope := sharedCtx.FromContext(ctx)
+		if scope.UserID == "" || scope.TenantID == "" || scope.BranchID == "" {
+			return fmt.Errorf("unauthorized: active branch and user required")
+		}
+		assignments, err := tenants.GetAssignmentsByUserAndTenant(ctx, scope.UserID, scope.TenantID)
+		if err != nil {
+			return err
+		}
+		for _, assignment := range assignments {
+			if assignment == nil || !assignment.IsActive || assignment.Branch == nil || assignment.Branch.ID != scope.BranchID || assignment.Role == nil {
+				continue
+			}
+			permissions, err := tenants.GetPermissionsByRole(ctx, assignment.Role.ID)
+			if err != nil {
+				return err
+			}
+			for _, permission := range permissions {
+				if permission.Resource != "admin.services" {
+					continue
+				}
+				if permission.Action == action ||
+					(action == "read" && (permission.Action == "access" || permission.Action == "write")) {
+					return nil
+				}
+			}
+		}
+		return fmt.Errorf("forbidden: service management permission required")
+	}
+	payments.ServiceManagementAuthorization = serviceManagementAuthorization
+	templateMembership := func(ctx context.Context) error {
+		scope := sharedCtx.FromContext(ctx)
+		if scope.UserID == "" || scope.TenantID == "" || scope.BranchID == "" {
+			return fmt.Errorf("unauthorized: active branch and user required")
+		}
+		assignments, err := tenants.GetAssignmentsByUserAndTenant(ctx, scope.UserID, scope.TenantID)
+		if err != nil {
+			return err
+		}
+		for _, assignment := range assignments {
+			if assignment != nil && assignment.IsActive && assignment.Branch != nil && assignment.Branch.ID == scope.BranchID {
+				return nil
+			}
+		}
+		return fmt.Errorf("forbidden: branch membership required")
+	}
+	templates := templateservice.NewTemplateService(repos.Templates, templateAuthorization, templateMembership)
 
 	bookings := bookingservice.NewBookingService(repos.Bookings, redisClient)
 	bookings.Payments = payments
+	bookings.ServiceCatalogAuthorization = serviceManagementAuthorization
 	bookings.BranchTimezone = func(ctx context.Context, branchID string) (string, error) {
 		branch, err := tenants.GetBranchByID(ctx, branchID)
 		if err != nil || branch == nil {
@@ -104,6 +187,7 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 		Bookings:  bookings,
 		Messaging: messagingservice.NewMessagingService(repos.Messaging, redisClient, messagingservice.NewEncryptor(cfg.MessageEncryptionKey)),
 		Payments:  payments,
+		Templates: templates,
 	}
 }
 

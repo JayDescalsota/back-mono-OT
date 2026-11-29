@@ -20,6 +20,7 @@ import (
 	db1 "github.com/clinicmanager/services/patient/db"
 	patientmodel "github.com/clinicmanager/services/patient/graph/model"
 	paymentservice "github.com/clinicmanager/services/payment/service"
+	model1 "github.com/clinicmanager/services/template/model"
 	db2 "github.com/clinicmanager/services/tenant/db"
 	usermodel "github.com/clinicmanager/services/user/graph/model"
 	sharedctx "github.com/clinicmanager/shared/context"
@@ -297,6 +298,31 @@ func (r *messageThreadResolver) CreatedAt(ctx context.Context, obj *db3.BunMessa
 // UpdatedAt is the resolver for the updated_at field.
 func (r *messageThreadResolver) UpdatedAt(ctx context.Context, obj *db3.BunMessageThread) (string, error) {
 	return obj.UpdatedAt.Format(time.RFC3339), nil
+}
+
+// CreateFormTemplate is the resolver for the createFormTemplate field.
+func (r *mutationResolver) CreateFormTemplate(ctx context.Context, input model.FormTemplateInput) (*model1.FormTemplate, error) {
+	return r.TemplateService.Create(ctx, input.Title, input.Type, input.Schema)
+}
+
+// SaveFormTemplate is the resolver for the saveFormTemplate field.
+func (r *mutationResolver) SaveFormTemplate(ctx context.Context, id string, input model.FormTemplateInput) (*model1.FormTemplate, error) {
+	return r.TemplateService.Save(ctx, id, input.Title, input.Type, input.Schema)
+}
+
+// PublishFormTemplate is the resolver for the publishFormTemplate field.
+func (r *mutationResolver) PublishFormTemplate(ctx context.Context, id string) (*model1.FormTemplate, error) {
+	return r.TemplateService.Publish(ctx, id)
+}
+
+// ArchiveFormTemplate is the resolver for the archiveFormTemplate field.
+func (r *mutationResolver) ArchiveFormTemplate(ctx context.Context, id string) (bool, error) {
+	return r.TemplateService.Archive(ctx, id)
+}
+
+// SubmitFormTemplate is the resolver for the submitFormTemplate field.
+func (r *mutationResolver) SubmitFormTemplate(ctx context.Context, input model.SubmitFormTemplateInput) (*model1.FormSubmission, error) {
+	return r.TemplateService.Submit(ctx, input.TemplateID, input.Values, input.ContextType, input.ContextID)
 }
 
 // CreateUser is the resolver for the createUser field.
@@ -903,6 +929,26 @@ func (r *mutationResolver) CreatePaymentTopUp(ctx context.Context, patientID str
 	}, nil
 }
 
+// CreateAppointmentType is the resolver for the createAppointmentType field.
+func (r *mutationResolver) CreateAppointmentType(ctx context.Context, input model.CreateAppointmentTypeInput) (*db.BunAppointmentType, error) {
+	code := ""
+	if input.Code != nil {
+		code = *input.Code
+	}
+	return r.BookingService.CreateAppointmentType(
+		ctx,
+		code,
+		input.Name,
+		input.DisciplineMode,
+		input.DisciplineIds,
+	)
+}
+
+// CreateTherapyDiscipline is the resolver for the createTherapyDiscipline field.
+func (r *mutationResolver) CreateTherapyDiscipline(ctx context.Context, input model.CreateTherapyDisciplineInput) (*db.BunTherapyDiscipline, error) {
+	return r.BookingService.CreateTherapyDiscipline(ctx, input.Name)
+}
+
 // SetBranchService is the resolver for the setBranchService field.
 func (r *mutationResolver) SetBranchService(ctx context.Context, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) (*model.BranchService, error) {
 	tc := sharedctx.FromContext(ctx)
@@ -917,6 +963,15 @@ func (r *mutationResolver) SetBranchService(ctx context.Context, appointmentType
 		PriceCents:        svc.PriceCents,
 		IsOffered:         svc.IsOffered,
 	}, nil
+}
+
+// DeleteBranchService is the resolver for the deleteBranchService field.
+func (r *mutationResolver) DeleteBranchService(ctx context.Context, id string, reason string) (bool, error) {
+	tc := sharedctx.FromContext(ctx)
+	if err := r.PaymentService.DeleteBranchService(ctx, tc.TenantID, tc.BranchID, id, reason, tc.UserID); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // SetBranchPaymentMode is the resolver for the setBranchPaymentMode field.
@@ -1192,6 +1247,21 @@ func (r *queryResolver) TenantPermissions(ctx context.Context, branchID *string)
 // Modules is the resolver for the modules field.
 func (r *queryResolver) Modules(ctx context.Context) ([]*db2.BunModule, error) {
 	return r.TenantService.ListModules(ctx)
+}
+
+// FormTemplates is the resolver for the formTemplates field.
+func (r *queryResolver) FormTemplates(ctx context.Context) ([]*model1.FormTemplate, error) {
+	return r.TemplateService.List(ctx)
+}
+
+// FormTemplate is the resolver for the formTemplate field.
+func (r *queryResolver) FormTemplate(ctx context.Context, id string) (*model1.FormTemplate, error) {
+	return r.TemplateService.Get(ctx, id, false)
+}
+
+// PublishedFormTemplate is the resolver for the publishedFormTemplate field.
+func (r *queryResolver) PublishedFormTemplate(ctx context.Context, id string) (*model1.FormTemplate, error) {
+	return r.TemplateService.Get(ctx, id, true)
 }
 
 // MyAssignments is the resolver for the myAssignments field.

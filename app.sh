@@ -80,6 +80,24 @@ ensure_go() {
     echo "Go is not installed, but is required for '$CMD'." >&2
     exit 1
   fi
+
+  # Pin GOTOOLCHAIN to go.mod's version when unset so newer host Go versions
+  # (e.g. 1.27+ writing export data v5) don't break gqlgen / x/tools.
+  if [ -z "${GOTOOLCHAIN:-}" ] && [ -f "$SCRIPT_DIR/go.mod" ]; then
+    local mod_toolchain mod_go
+    mod_toolchain="$(awk '/^toolchain[[:space:]]+/ {print $2; exit}' "$SCRIPT_DIR/go.mod")"
+    if [ -n "$mod_toolchain" ]; then
+      export GOTOOLCHAIN="$mod_toolchain"
+    else
+      mod_go="$(awk '/^go[[:space:]]+/ {print $2; exit}' "$SCRIPT_DIR/go.mod")"
+      if [[ "$mod_go" =~ ^[0-9]+\.[0-9]+$ ]]; then
+        mod_go="${mod_go}.0"
+      fi
+      if [ -n "$mod_go" ]; then
+        export GOTOOLCHAIN="go${mod_go}"
+      fi
+    fi
+  fi
 }
 
 get_db_name() {

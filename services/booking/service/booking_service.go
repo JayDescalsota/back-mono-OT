@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/clinicmanager/services/booking/db"
 	"github.com/clinicmanager/services/booking/graph/model"
@@ -33,6 +34,8 @@ type BookingService struct {
 	// BranchTimezone resolves a branch's IANA timezone so branch hours are
 	// read as wall-clock times. Nil falls back to UTC.
 	BranchTimezone func(ctx context.Context, branchID string) (string, error)
+	// ServiceCatalogAuthorization is set in wiring to protect global catalog writes.
+	ServiceCatalogAuthorization func(ctx context.Context, action string) error
 }
 
 // FundsLedger is the subset of the payment service that scheduling needs.
@@ -118,8 +121,136 @@ func (s *BookingService) ListAppointmentTypes(ctx context.Context) ([]*db.BunApp
 	return s.BookingRepository.ListAppointmentTypes(ctx)
 }
 
+func (s *BookingService) CreateAppointmentType(ctx context.Context, code, name, disciplineMode string, disciplineIDs []string) (*db.BunAppointmentType, error) {
+	if s.ServiceCatalogAuthorization == nil {
+		return nil, fmt.Errorf("service catalog authorization is not configured")
+	}
+	if err := s.ServiceCatalogAuthorization(ctx, "write"); err != nil {
+		return nil, err
+	}
+
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("service name is required")
+	}
+	if utf8.RuneCountInString(name) > 120 {
+		return nil, fmt.Errorf("service name must be 120 characters or fewer")
+	}
+	// The code is normally generated from the name in the UI; deriving it here
+	// as well keeps API callers and the UI producing identical codes.
+	code = normalizeCatalogCode(code)
+	if code == "" {
+		code = normalizeCatalogCode(name)
+	}
+	if code == "" || !catalogCodePattern.MatchString(code) {
+		return nil, fmt.Errorf("service code must use lowercase letters, numbers, and underscores")
+	}
+	disciplineMode = strings.ToLower(strings.TrimSpace(disciplineMode))
+	if disciplineMode != "hidden" && disciplineMode != "required" {
+		return nil, fmt.Errorf("discipline mode must be hidden or required")
+	}
+	if disciplineMode == "required" && len(disciplineIDs) == 0 {
+		return nil, fmt.Errorf("select at least one discipline for this service")
+	}
+	if disciplineMode == "hidden" && len(disciplineIDs) > 0 {
+		return nil, fmt.Errorf("disciplines can only be selected when discipline mode is required")
+	}
+
+	exists, err := s.BookingRepository.AppointmentTypeCodeExists(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, fmt.Errorf("a service with code %q already exists", code)
+	}
+
+	for i, disciplineID := range disciplineIDs {
+		if _, err := uuid.Parse(disciplineID); err != nil {
+			return nil, fmt.Errorf("invalid discipline ID %q", disciplineID)
+		}
+		for j := 0; j < i; j++ {
+			if disciplineIDs[j] == disciplineID {
+				return nil, fmt.Errorf("discipline %q was selected more than once", disciplineID)
+			}
+		}
+		discipline, err := s.BookingRepository.GetTherapyDisciplineByID(ctx, disciplineID)
+		if err != nil {
+			return nil, err
+		}
+		if discipline == nil || !discipline.IsActive {
+			return nil, fmt.Errorf("active therapy discipline not found: %s", disciplineID)
+		}
+	}
+
+	sortOrder, err := s.BookingRepository.NextAppointmentTypeSortOrder(ctx)
+	if err != nil {
+		return nil, err
+	}
+	appointmentType := &db.BunAppointmentType{
+		ID:             uuid.NewString(),
+		Code:           code,
+		Name:           name,
+		DisciplineMode: disciplineMode,
+		SortOrder:      sortOrder,
+		IsActive:       true,
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := s.BookingRepository.CreateAppointmentType(ctx, appointmentType, disciplineIDs); err != nil {
+		return nil, err
+	}
+	return appointmentType, nil
+}
+
 func (s *BookingService) ListTherapyDisciplines(ctx context.Context) ([]*db.BunTherapyDiscipline, error) {
 	return s.BookingRepository.ListTherapyDisciplines(ctx)
+}
+
+// CreateTherapyDiscipline adds a shared discipline to the global catalog. The
+// code is derived from the name so callers only ever type the display name.
+func (s *BookingService) CreateTherapyDiscipline(ctx context.Context, name string) (*db.BunTherapyDiscipline, error) {
+	if s.ServiceCatalogAuthorization == nil {
+		return nil, fmt.Errorf("service catalog authorization is not configured")
+	}
+	if err := s.ServiceCatalogAuthorization(ctx, "write"); err != nil {
+		return nil, err
+	}
+
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("discipline name is required")
+	}
+	if utf8.RuneCountInString(name) > 120 {
+		return nil, fmt.Errorf("discipline name must be 120 characters or fewer")
+	}
+	code := normalizeCatalogCode(name)
+	if code == "" || !catalogCodePattern.MatchString(code) {
+		return nil, fmt.Errorf("discipline name must contain letters or numbers")
+	}
+
+	exists, err := s.BookingRepository.TherapyDisciplineCodeExists(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, fmt.Errorf("a discipline with code %q already exists", code)
+	}
+
+	sortOrder, err := s.BookingRepository.NextTherapyDisciplineSortOrder(ctx)
+	if err != nil {
+		return nil, err
+	}
+	discipline := &db.BunTherapyDiscipline{
+		ID:        uuid.NewString(),
+		Code:      code,
+		Name:      name,
+		SortOrder: sortOrder,
+		IsActive:  true,
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := s.BookingRepository.CreateTherapyDiscipline(ctx, discipline); err != nil {
+		return nil, err
+	}
+	return discipline, nil
 }
 
 func (s *BookingService) ListDisciplinesByType(ctx context.Context, appointmentTypeID string) ([]*db.BunTherapyDiscipline, error) {

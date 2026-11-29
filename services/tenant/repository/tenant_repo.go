@@ -194,8 +194,7 @@ func (r *TenantRepo) ListTenantRoles(ctx context.Context, tenantID string) ([]*d
 
 func (r *TenantRepo) ListRolesByBranch(ctx context.Context, branchID string) ([]*db.BunTenantRole, error) {
 	var roles []*db.BunTenantRole
-	// Roles are seeded per-branch (branch_id set, is_system_role=true).
-	// Also include tenant-level roles (branch_id IS NULL) for the branch's tenant.
+	// Include branch-scoped roles and tenant-level roles for this branch's tenant.
 	branch := new(db.BunBranch)
 	if err := r.alldb.NewSelect(ctx, branch).Where("id = ?", branchID).Scan(ctx); err != nil {
 		// If branch lookup fails, fall back to strict branch filter.

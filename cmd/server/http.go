@@ -48,6 +48,7 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client) *ht
 		services.Bookings,
 		services.Messaging,
 		services.Payments,
+		services.Templates,
 	)
 	graphqlServer := handler.NewDefaultServer(generated.NewExecutableSchema(generated.Config{Resolvers: resolver}))
 	mux.Handle("/graphql", sharedCtx.Tenant(graphqlServer))

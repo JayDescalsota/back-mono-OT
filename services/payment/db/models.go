@@ -90,7 +90,7 @@ func (BunPaymentTopUp) IsEntity() {}
 // types the branch offers, and at what price (centavos). Prices are
 // snapshotted onto appointments at booking time.
 type BunBranchService struct {
-	bun.BaseModel `bun:"table:payment_branch_services"`
+	bun.BaseModel `bun:"table:admin_branch_services"`
 
 	ID                string  `bun:"id,pk"              json:"id"`
 	TenantID          string  `bun:"tenant_id,notnull" json:"tenantId"`
@@ -98,7 +98,7 @@ type BunBranchService struct {
 	AppointmentTypeID string  `bun:"appointment_type_id,notnull" json:"appointmentTypeId"`
 	DisciplineID      *string `bun:"discipline_id" json:"disciplineId"`
 	PriceCents        int     `bun:"price_centavos,notnull,default:0" json:"priceCents"`
-	IsOffered         bool    `bun:"is_offered,notnull,default:true" json:"isOffered"`
+	IsOffered         bool    `bun:"is_offered,notnull" json:"isOffered"`
 
 	CreatedAt time.Time  `bun:"created_at" json:"-"`
 	UpdatedAt *time.Time `bun:"updated_at" json:"-"`
@@ -106,11 +106,31 @@ type BunBranchService struct {
 
 func (BunBranchService) IsEntity() {}
 
+// BunBranchServiceRemoval retains the state and reason when an offer is removed
+// from a branch without deleting the shared appointment type or its history.
+type BunBranchServiceRemoval struct {
+	bun.BaseModel `bun:"table:admin_branch_service_removal_audit"`
+
+	ID                string    `bun:"id,pk" json:"id"`
+	TenantID          string    `bun:"tenant_id,notnull" json:"tenantId"`
+	BranchID          string    `bun:"branch_id,notnull" json:"branchId"`
+	RemovedServiceID  string    `bun:"removed_service_id,notnull" json:"removedServiceId"`
+	AppointmentTypeID string    `bun:"appointment_type_id,notnull" json:"appointmentTypeId"`
+	DisciplineID      *string   `bun:"discipline_id" json:"disciplineId"`
+	PriceCents        int       `bun:"price_centavos,notnull" json:"priceCents"`
+	IsOffered         bool      `bun:"is_offered,notnull" json:"isOffered"`
+	Reason            string    `bun:"reason,notnull" json:"reason"`
+	RemovedBy         string    `bun:"removed_by,notnull" json:"removedBy"`
+	RemovedAt         time.Time `bun:"removed_at,notnull" json:"removedAt"`
+}
+
+func (BunBranchServiceRemoval) IsEntity() {}
+
 // BunBranchSetting holds per-branch payment policy. payment_mode is either
 // "upfront" (cannot start a session without cover) or "postpaid"
 // (cannot complete a session without cover).
 type BunBranchSetting struct {
-	bun.BaseModel `bun:"table:payment_branch_settings"`
+	bun.BaseModel `bun:"table:admin_branch_settings"`
 
 	BranchID    string `bun:"branch_id,pk"       json:"branchId"`
 	TenantID    string `bun:"tenant_id,notnull"  json:"tenantId"`

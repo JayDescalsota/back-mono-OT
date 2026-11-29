@@ -338,6 +338,7 @@ var managedPageResources = map[string]bool{
 	"admin.access-management":       true,
 	"admin.user-management":         true,
 	"admin.appearance":              true,
+	"admin.services":                true,
 	"settings":                      true,
 }
 

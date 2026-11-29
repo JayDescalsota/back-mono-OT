@@ -121,7 +121,10 @@ func TestCreateBranchSeedsDefaults(t *testing.T) {
 	// all permission definitions (base + module-access + module-level seeds),
 	// and the empty therapist role gets mapped.
 	if f.createdRole == nil {
-		t.Fatal("expected missing system roles to be created")
+		t.Fatal("expected missing branch roles to be created")
+	}
+	if f.createdRole.IsSystemRole {
+		t.Fatal("seeded branch roles must not be system roles")
 	}
 	if want := service.SeedPermissionDefinitionCount(); len(f.createdPerms) != want {
 		t.Fatalf("expected %d permission definitions, got %d", want, len(f.createdPerms))
@@ -154,7 +157,7 @@ func TestSeedBranchDefaultsSkipsMappedRoles(t *testing.T) {
 		t.Fatalf("SeedBranchDefaults: %v", err)
 	}
 	if len(roles) != 7 {
-		t.Fatalf("expected all 7 system roles back, got %d", len(roles))
+		t.Fatalf("expected all 7 standard branch roles back, got %d", len(roles))
 	}
 	// Therapist already mapped in the fake: must not be re-mapped.
 	for _, id := range f.replacedPerms {

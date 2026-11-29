@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/clinicmanager/services/payment/db"
 	"github.com/clinicmanager/services/payment/repository"
@@ -59,8 +61,9 @@ type PaymentService struct {
 	frontendURL string
 	// SuccessURL / CancelURL are where the hosted checkout returns the
 	// customer. Default to the frontend billing pages; override for tunnels.
-	SuccessURL string
-	CancelURL  string
+	SuccessURL                     string
+	CancelURL                      string
+	ServiceManagementAuthorization func(ctx context.Context, action string) error
 }
 
 func NewPaymentService(repo repository.PaymentRepository, cache *redis.Client, gateway Gateway, frontendURL string) *PaymentService {
@@ -410,6 +413,9 @@ func (s *PaymentService) ListBranchServices(ctx context.Context, branchID string
 }
 
 func (s *PaymentService) SetBranchService(ctx context.Context, tenantID, branchID, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) (*db.BunBranchService, error) {
+	if err := s.authorizeServiceManagement(ctx, "write"); err != nil {
+		return nil, err
+	}
 	if priceCents < 0 {
 		return nil, fmt.Errorf("price cannot be negative")
 	}
@@ -424,7 +430,32 @@ func (s *PaymentService) SetBranchService(ctx context.Context, tenantID, branchI
 		DisciplineID:      disciplineID,
 		PriceCents:        priceCents,
 		IsOffered:         isOffered,
+		CreatedAt:         time.Now().UTC(),
 	})
+}
+
+func (s *PaymentService) DeleteBranchService(ctx context.Context, tenantID, branchID, serviceID, reason, removedBy string) error {
+	if err := s.authorizeServiceManagement(ctx, "delete"); err != nil {
+		return err
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return fmt.Errorf("a reason is required to remove a service")
+	}
+	if utf8.RuneCountInString(reason) > 500 {
+		return fmt.Errorf("reason must be 500 characters or fewer")
+	}
+	if _, err := uuid.Parse(serviceID); err != nil {
+		return fmt.Errorf("invalid branch service ID")
+	}
+	return s.Repo.DeleteBranchService(ctx, tenantID, branchID, serviceID, reason, removedBy)
+}
+
+func (s *PaymentService) authorizeServiceManagement(ctx context.Context, action string) error {
+	if s.ServiceManagementAuthorization == nil {
+		return fmt.Errorf("service management authorization is not configured")
+	}
+	return s.ServiceManagementAuthorization(ctx, action)
 }
 
 func (s *PaymentService) GetBranchPrice(ctx context.Context, branchID, appointmentTypeID string, disciplineID *string) (int, bool, error) {
@@ -451,6 +482,9 @@ func (s *PaymentService) GetBranchPaymentMode(ctx context.Context, branchID stri
 }
 
 func (s *PaymentService) SetBranchPaymentMode(ctx context.Context, tenantID, branchID, mode string) (*db.BunBranchSetting, error) {
+	if err := s.authorizeServiceManagement(ctx, "write"); err != nil {
+		return nil, err
+	}
 	if mode != "upfront" && mode != "postpaid" {
 		return nil, fmt.Errorf("payment mode must be upfront or postpaid")
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/clinicmanager/services/booking/db"
 	shareddb "github.com/clinicmanager/shared/db"
+	"github.com/uptrace/bun"
 )
 
 type BookingRepository struct {
@@ -183,6 +184,90 @@ func (r *BookingRepository) GetAppointmentTypeByID(ctx context.Context, id strin
 		return nil, err
 	}
 	return &m, nil
+}
+
+func (r *BookingRepository) AppointmentTypeCodeExists(ctx context.Context, code string) (bool, error) {
+	var m db.BunAppointmentType
+	err := r.alldb.NewSelect(ctx, &m).Where("code = ?", code).Limit(1).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *BookingRepository) NextAppointmentTypeSortOrder(ctx context.Context) (int, error) {
+	var maxSortOrder int
+	err := r.alldb.Raw().NewSelect().
+		TableExpr("booking_appointment_types").
+		ColumnExpr("COALESCE(MAX(sort_order), 0)").
+		Scan(ctx, &maxSortOrder)
+	if err != nil {
+		return 0, err
+	}
+	return maxSortOrder + 10, nil
+}
+
+func (r *BookingRepository) CreateAppointmentType(ctx context.Context, appointmentType *db.BunAppointmentType, disciplineIDs []string) error {
+	tx, err := r.alldb.Raw().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.NewInsert().Model(appointmentType).Exec(ctx); err != nil {
+		return err
+	}
+	if len(disciplineIDs) > 0 {
+		links := make([]appointmentTypeDisciplineLink, len(disciplineIDs))
+		for i, disciplineID := range disciplineIDs {
+			links[i] = appointmentTypeDisciplineLink{
+				AppointmentTypeID: appointmentType.ID,
+				DisciplineID:      disciplineID,
+			}
+		}
+		if _, err := tx.NewInsert().Model(&links).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+type appointmentTypeDisciplineLink struct {
+	bun.BaseModel     `bun:"table:booking_appointment_type_disciplines"`
+	AppointmentTypeID string `bun:"appointment_type_id"`
+	DisciplineID      string `bun:"discipline_id"`
+}
+
+func (r *BookingRepository) TherapyDisciplineCodeExists(ctx context.Context, code string) (bool, error) {
+	var m db.BunTherapyDiscipline
+	err := r.alldb.NewSelect(ctx, &m).Where("code = ?", code).Limit(1).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *BookingRepository) NextTherapyDisciplineSortOrder(ctx context.Context) (int, error) {
+	var maxSortOrder int
+	err := r.alldb.Raw().NewSelect().
+		TableExpr("booking_disciplines").
+		ColumnExpr("COALESCE(MAX(sort_order), 0)").
+		Scan(ctx, &maxSortOrder)
+	if err != nil {
+		return 0, err
+	}
+	return maxSortOrder + 10, nil
+}
+
+func (r *BookingRepository) CreateTherapyDiscipline(ctx context.Context, discipline *db.BunTherapyDiscipline) error {
+	_, err := r.alldb.NewInsert(discipline).Exec(ctx)
+	return err
 }
 
 func (r *BookingRepository) CreateBranchHours(ctx context.Context, m *db.BunBranchHours) error {

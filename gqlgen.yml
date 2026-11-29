@@ -44,6 +44,10 @@ models:
     model: github.com/clinicmanager/services/booking/db.BunPractitionerSpecialHours
   ScheduleTemplate:
     model: github.com/clinicmanager/services/booking/db.BunScheduleTemplate
+  FormTemplate:
+    model: github.com/clinicmanager/services/template/model.FormTemplate
+  FormSubmission:
+    model: github.com/clinicmanager/services/template/model.FormSubmission
   AppointmentType:
     model: github.com/clinicmanager/services/booking/db.BunAppointmentType
   TherapyDiscipline:

@@ -3,9 +3,12 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"time"
 
 	"github.com/clinicmanager/services/payment/db"
 	shareddb "github.com/clinicmanager/shared/db"
+	"github.com/google/uuid"
 )
 
 type PaymentRepository interface {
@@ -28,6 +31,7 @@ type PaymentRepository interface {
 	UpsertBranchService(ctx context.Context, svc *db.BunBranchService) (*db.BunBranchService, error)
 	FindBranchService(ctx context.Context, branchID, appointmentTypeID string, disciplineID *string) (*db.BunBranchService, error)
 	ListBranchServices(ctx context.Context, branchID string) ([]*db.BunBranchService, error)
+	DeleteBranchService(ctx context.Context, tenantID, branchID, serviceID, reason, removedBy string) error
 	GetBranchSettings(ctx context.Context, branchID string) (*db.BunBranchSetting, error)
 	UpsertBranchSettings(ctx context.Context, settings *db.BunBranchSetting) (*db.BunBranchSetting, error)
 }
@@ -237,16 +241,17 @@ func (r *paymentRepository) UpsertBranchService(ctx context.Context, svc *db.Bun
 	} else {
 		query.On("CONFLICT (branch_id, appointment_type_id, discipline_id) WHERE discipline_id IS NOT NULL DO UPDATE")
 	}
+	var updated db.BunBranchService
 	_, err := query.
 		Set("price_centavos = EXCLUDED.price_centavos").
 		Set("is_offered = EXCLUDED.is_offered").
 		Set("updated_at = NOW()").
 		Returning("*").
-		Exec(ctx)
+		Exec(ctx, &updated)
 	if err != nil {
 		return nil, err
 	}
-	return svc, nil
+	return &updated, nil
 }
 
 func (r *paymentRepository) FindBranchService(ctx context.Context, branchID, appointmentTypeID string, disciplineID *string) (*db.BunBranchService, error) {
@@ -277,6 +282,57 @@ func (r *paymentRepository) ListBranchServices(ctx context.Context, branchID str
 		return nil, err
 	}
 	return out, nil
+}
+
+func (r *paymentRepository) DeleteBranchService(ctx context.Context, tenantID, branchID, serviceID, reason, removedBy string) error {
+	tx, err := r.alldb.Raw().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	service := new(db.BunBranchService)
+	err = tx.NewSelect().Model(service).
+		Where("tenant_id = ? AND branch_id = ? AND id = ?", tenantID, branchID, serviceID).
+		For("UPDATE").
+		Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("service not found in this branch")
+		}
+		return err
+	}
+
+	removal := &db.BunBranchServiceRemoval{
+		ID:                uuid.NewString(),
+		TenantID:          service.TenantID,
+		BranchID:          service.BranchID,
+		RemovedServiceID:  service.ID,
+		AppointmentTypeID: service.AppointmentTypeID,
+		DisciplineID:      service.DisciplineID,
+		PriceCents:        service.PriceCents,
+		IsOffered:         service.IsOffered,
+		Reason:            reason,
+		RemovedBy:         removedBy,
+		RemovedAt:         time.Now().UTC(),
+	}
+	if _, err := tx.NewInsert().Model(removal).Exec(ctx); err != nil {
+		return err
+	}
+	result, err := tx.NewDelete().Model((*db.BunBranchService)(nil)).
+		Where("tenant_id = ? AND branch_id = ? AND id = ?", tenantID, branchID, serviceID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rowsAffected != 1 {
+		return fmt.Errorf("service not found in this branch")
+	}
+	return tx.Commit()
 }
 
 func (r *paymentRepository) GetBranchSettings(ctx context.Context, branchID string) (*db.BunBranchSetting, error) {

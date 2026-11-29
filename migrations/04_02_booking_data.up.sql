@@ -206,21 +206,21 @@ ON CONFLICT (id) DO NOTHING;
 
 -- Seed Appointment Types (booking taxonomy lookup)
 INSERT INTO booking_appointment_types (code, name, attendees, typical_duration, scheduling_notes, discipline_mode, sort_order) VALUES
-    ('initial-consultation', 'Initial Consultation / Intake', 'Parents/Caregivers only (or with child)', '30-45 mins', 'Good entry point for new users; can be offered as In-Person or Telehealth.', 'hidden', 10),
-    ('assessment-evaluation', 'Assessment / Evaluation', 'Child + Therapist', '60-120 mins', 'Requires longer blocks, specialized rooms, and often a referral upload (especially in the Philippines, where clinics frequently require a Developmental Pediatrician''s referral before assessment).', 'hidden', 20),
-    ('assessment-feedback', 'Assessment Feedback / Case Conference', 'Parents/Caregivers + Therapist', '30-45 mins', 'Booked after an evaluation to review results and treatment goals; works well via Telehealth.', 'hidden', 30),
-    ('regular-therapy', 'Regular Therapy Session', 'Child + Therapist', '45-60 mins', 'The core recurring booking; must be tagged by Discipline (e.g. OT, Speech, PT, Behavioral/ABA, Play Therapy) and support recurring weekly slots.', 'required', 40),
-    ('group-therapy', 'Group Therapy / Social Skills', 'Multiple Children + 1-2 Therapists', '60-90 mins', 'Requires multi-seat capacity limits (e.g. max 4-6 kids) rather than a 1-on-1 lock.', 'optional', 50),
-    ('progress-review', 'Progress Review / Re-assessment', 'Child + Therapist (+ Parents)', '60 mins', 'Triggered every 3-6 months to update therapy goals or renew medical/insurance prescriptions.', 'hidden', 60)
+    ('initial_consultation', 'Initial Consultation / Intake', 'Parents/Caregivers only (or with child)', '30-45 mins', 'Good entry point for new users; can be offered as In-Person or Telehealth.', 'hidden', 10),
+    ('assessment_evaluation', 'Assessment / Evaluation', 'Child + Therapist', '60-120 mins', 'Requires longer blocks, specialized rooms, and often a referral upload (especially in the Philippines, where clinics frequently require a Developmental Pediatrician''s referral before assessment).', 'hidden', 20),
+    ('assessment_feedback', 'Assessment Feedback / Case Conference', 'Parents/Caregivers + Therapist', '30-45 mins', 'Booked after an evaluation to review results and treatment goals; works well via Telehealth.', 'hidden', 30),
+    ('regular_therapy_session', 'Regular Therapy Session', 'Child + Therapist', '45-60 mins', 'The core recurring booking; must be tagged by Discipline (e.g. OT, Speech, PT, Behavioral/ABA, Play Therapy) and support recurring weekly slots.', 'required', 40),
+    ('group_therapy', 'Group Therapy / Social Skills', 'Multiple Children + 1-2 Therapists', '60-90 mins', 'Requires multi-seat capacity limits (e.g. max 4-6 kids) rather than a 1-on-1 lock.', 'optional', 50),
+    ('progress_review', 'Progress Review / Re-assessment', 'Child + Therapist (+ Parents)', '60 mins', 'Triggered every 3-6 months to update therapy goals or renew medical/insurance prescriptions.', 'hidden', 60)
 ON CONFLICT (code) DO NOTHING;
 
 -- Seed Therapy Disciplines (shared lookup; appointment types link to subsets)
 INSERT INTO booking_disciplines (code, name, sort_order) VALUES
-    ('ot', 'Occupational Therapy (OT)', 10),
-    ('speech', 'Speech Therapy', 20),
-    ('pt', 'Physical Therapy (PT)', 30),
-    ('behavioral-aba', 'Behavioral / ABA', 40),
-    ('play-therapy', 'Play Therapy', 50)
+    ('occupational_therapy', 'Occupational Therapy (OT)', 10),
+    ('speech_therapy', 'Speech Therapy', 20),
+    ('physical_therapy', 'Physical Therapy (PT)', 30),
+    ('behavioral_aba', 'Behavioral / ABA', 40),
+    ('play_therapy', 'Play Therapy', 50)
 ON CONFLICT (code) DO NOTHING;
 
 -- Link disciplines to the appointment types that offer them
@@ -228,6 +228,54 @@ INSERT INTO booking_appointment_type_disciplines (appointment_type_id, disciplin
 SELECT t.id, d.id
 FROM booking_appointment_types t
 CROSS JOIN booking_disciplines d
-WHERE t.code IN ('regular-therapy', 'group-therapy')
+WHERE t.code IN ('regular_therapy_session', 'group_therapy')
 ON CONFLICT DO NOTHING;
 
+
+-- Tag the demo appointments with a catalog type/discipline so the assessment
+-- list shows what each visit is for (the appointments insert runs before the
+-- catalog seeds, so the links are applied here).
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'regular_therapy_session'),
+    discipline_id = (SELECT id FROM booking_disciplines WHERE code = 'occupational_therapy')
+WHERE id = 'b0000000-0006-4000-8000-000000000001';
+
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'regular_therapy_session'),
+    discipline_id = (SELECT id FROM booking_disciplines WHERE code = 'speech_therapy')
+WHERE id = 'b0000000-0006-4000-8000-000000000002';
+
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'assessment_evaluation'),
+    discipline_id = NULL
+WHERE id = 'b0000000-0006-4000-8000-000000000003';
+
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'progress_review'),
+    discipline_id = NULL
+WHERE id = 'b0000000-0006-4000-8000-000000000004';
+
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'initial_consultation'),
+    discipline_id = NULL
+WHERE id = 'b0000000-0006-4000-8000-000000000005';
+
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'regular_therapy_session'),
+    discipline_id = (SELECT id FROM booking_disciplines WHERE code = 'physical_therapy')
+WHERE id = 'b0000000-0006-4000-8000-000000000006';
+
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'group_therapy'),
+    discipline_id = (SELECT id FROM booking_disciplines WHERE code = 'behavioral_aba')
+WHERE id = 'b0000000-0006-4000-8000-000000000007';
+
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'assessment_feedback'),
+    discipline_id = NULL
+WHERE id = 'b0000000-0006-4000-8000-000000000008';
+
+UPDATE booking_appointments SET
+    appointment_type_id = (SELECT id FROM booking_appointment_types WHERE code = 'regular_therapy_session'),
+    discipline_id = (SELECT id FROM booking_disciplines WHERE code = 'play_therapy')
+WHERE id = 'b0000000-0006-4000-8000-000000000009';

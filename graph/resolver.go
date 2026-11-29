@@ -5,6 +5,7 @@ import (
 	messagingservice "github.com/clinicmanager/services/messaging/service"
 	patientservice "github.com/clinicmanager/services/patient/service"
 	paymentservice "github.com/clinicmanager/services/payment/service"
+	templateservice "github.com/clinicmanager/services/template/service"
 	tenantservice "github.com/clinicmanager/services/tenant/service"
 	userservice "github.com/clinicmanager/services/user/service"
 )
@@ -18,6 +19,7 @@ type Resolver struct {
 	BookingService   *bookingservice.BookingService
 	MessagingService *messagingservice.MessagingService
 	PaymentService   *paymentservice.PaymentService
+	TemplateService  *templateservice.TemplateService
 }
 
 func NewResolver(
@@ -28,6 +30,7 @@ func NewResolver(
 	booking *bookingservice.BookingService,
 	messaging *messagingservice.MessagingService,
 	payment *paymentservice.PaymentService,
+	template *templateservice.TemplateService,
 ) *Resolver {
 	return &Resolver{
 		AuthService:      auth,
@@ -37,5 +40,6 @@ func NewResolver(
 		BookingService:   booking,
 		MessagingService: messaging,
 		PaymentService:   payment,
+		TemplateService:  template,
 	}
 }

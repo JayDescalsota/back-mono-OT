@@ -839,6 +839,51 @@ input CreatePlatformUserInput {
   appRole: String!
 }
 
+type FormTemplate {
+  id: ID!
+  branchId: ID!
+  title: String!
+  type: String!
+  status: String!
+  version: Int!
+  schema: String!
+  updatedAt: String!
+}
+
+type FormSubmission {
+  id: ID!
+  templateId: ID!
+  templateVersionId: ID!
+  values: String!
+  contextType: String
+  contextId: ID
+  createdAt: String!
+}
+
+input FormTemplateInput {
+  title: String!
+  type: String!
+  schema: String!
+}
+
+input CreateAppointmentTypeInput {
+  code: String
+  name: String!
+  disciplineMode: String!
+  disciplineIds: [ID!]!
+}
+
+input CreateTherapyDisciplineInput {
+  name: String!
+}
+
+input SubmitFormTemplateInput {
+  templateId: ID!
+  values: String!
+  contextType: String
+  contextId: ID
+}
+
 # ---------- Merged root operations ----------
 type Query {
   meUser: User!
@@ -853,6 +898,9 @@ type Query {
   tenantPermission(id: ID!): TenantPermission
   tenantPermissions(branchId: ID): [TenantPermission!]!
   modules: [Module!]!
+  formTemplates: [FormTemplate!]!
+  formTemplate(id: ID!): FormTemplate
+  publishedFormTemplate(id: ID!): FormTemplate
   myAssignments: [TenantUserAssignment!]!
   assignmentsByUser(userId: ID!): [TenantUserAssignment!]!
   invitesByBranch(branchId: ID!): [TenantInvite!]!
@@ -901,6 +949,11 @@ type Query {
 }
 
 type Mutation {
+  createFormTemplate(input: FormTemplateInput!): FormTemplate!
+  saveFormTemplate(id: ID!, input: FormTemplateInput!): FormTemplate!
+  publishFormTemplate(id: ID!): FormTemplate!
+  archiveFormTemplate(id: ID!): Boolean!
+  submitFormTemplate(input: SubmitFormTemplateInput!): FormSubmission!
   createUser(input: CreateUserInput!): User!
   updateUser(id: ID!, input: UpdateUserInput!): User!
   upsertProfile(input: UserProfileInput!): UserProfile!
@@ -985,7 +1038,10 @@ type Mutation {
   removeParticipant(id: ID!): Boolean!
   registerPublicKey(public_key: String!): Boolean!
   createPaymentTopUp(patientId: ID!, amountCents: Int!, appointmentId: ID): TopUpResult!
+  createAppointmentType(input: CreateAppointmentTypeInput!): AppointmentType!
+  createTherapyDiscipline(input: CreateTherapyDisciplineInput!): TherapyDiscipline!
   setBranchService(appointmentTypeId: ID!, disciplineId: ID, priceCents: Int!, isOffered: Boolean!): BranchService!
+  deleteBranchService(id: ID!, reason: String!): Boolean!
   setBranchPaymentMode(mode: String!): BranchPaymentSettings!
   holdAppointmentFunds(appointmentId: ID!, patientId: ID!, amountCents: Int!): Boolean!
   releaseAppointmentFunds(appointmentId: ID!): Boolean!
