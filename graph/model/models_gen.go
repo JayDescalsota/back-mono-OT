@@ -98,10 +98,11 @@ type BranchPaymentSettings struct {
 }
 
 type BranchService struct {
-	ID                string `json:"id"`
-	AppointmentTypeID string `json:"appointmentTypeId"`
-	PriceCents        int    `json:"priceCents"`
-	IsOffered         bool   `json:"isOffered"`
+	ID                string  `json:"id"`
+	AppointmentTypeID string  `json:"appointmentTypeId"`
+	DisciplineID      *string `json:"disciplineId,omitempty"`
+	PriceCents        int     `json:"priceCents"`
+	IsOffered         bool    `json:"isOffered"`
 }
 
 type BranchSpecialHoursInput struct {

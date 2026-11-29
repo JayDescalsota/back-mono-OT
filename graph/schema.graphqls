@@ -499,6 +499,7 @@ type TopUpResult {
 type BranchService {
   id: ID!
   appointmentTypeId: ID!
+  disciplineId: ID
   priceCents: Int!
   isOffered: Boolean!
 }
@@ -983,7 +984,7 @@ type Mutation {
   removeParticipant(id: ID!): Boolean!
   registerPublicKey(public_key: String!): Boolean!
   createPaymentTopUp(patientId: ID!, amountCents: Int!, appointmentId: ID): TopUpResult!
-  setBranchService(appointmentTypeId: ID!, priceCents: Int!, isOffered: Boolean!): BranchService!
+  setBranchService(appointmentTypeId: ID!, disciplineId: ID, priceCents: Int!, isOffered: Boolean!): BranchService!
   setBranchPaymentMode(mode: String!): BranchPaymentSettings!
   holdAppointmentFunds(appointmentId: ID!, patientId: ID!, amountCents: Int!): Boolean!
   releaseAppointmentFunds(appointmentId: ID!): Boolean!

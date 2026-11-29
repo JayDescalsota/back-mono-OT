@@ -92,12 +92,13 @@ func (BunPaymentTopUp) IsEntity() {}
 type BunBranchService struct {
 	bun.BaseModel `bun:"table:payment_branch_services"`
 
-	ID                string `bun:"id,pk"              json:"id"`
-	TenantID          string `bun:"tenant_id,notnull" json:"tenantId"`
-	BranchID          string `bun:"branch_id,notnull" json:"branchId"`
-	AppointmentTypeID string `bun:"appointment_type_id,notnull" json:"appointmentTypeId"`
-	PriceCents        int    `bun:"price_centavos,notnull,default:0" json:"priceCents"`
-	IsOffered         bool   `bun:"is_offered,notnull,default:true" json:"isOffered"`
+	ID                string  `bun:"id,pk"              json:"id"`
+	TenantID          string  `bun:"tenant_id,notnull" json:"tenantId"`
+	BranchID          string  `bun:"branch_id,notnull" json:"branchId"`
+	AppointmentTypeID string  `bun:"appointment_type_id,notnull" json:"appointmentTypeId"`
+	DisciplineID      *string `bun:"discipline_id" json:"disciplineId"`
+	PriceCents        int     `bun:"price_centavos,notnull,default:0" json:"priceCents"`
+	IsOffered         bool    `bun:"is_offered,notnull,default:true" json:"isOffered"`
 
 	CreatedAt time.Time  `bun:"created_at" json:"-"`
 	UpdatedAt *time.Time `bun:"updated_at" json:"-"`

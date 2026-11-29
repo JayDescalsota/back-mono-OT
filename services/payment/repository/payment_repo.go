@@ -26,7 +26,7 @@ type PaymentRepository interface {
 	ListPendingTopUps(ctx context.Context, walletID string) ([]*db.BunPaymentTopUp, error)
 	ListLedger(ctx context.Context, walletID string, limit int) ([]*db.BunPaymentLedger, error)
 	UpsertBranchService(ctx context.Context, svc *db.BunBranchService) (*db.BunBranchService, error)
-	FindBranchService(ctx context.Context, branchID, appointmentTypeID string) (*db.BunBranchService, error)
+	FindBranchService(ctx context.Context, branchID, appointmentTypeID string, disciplineID *string) (*db.BunBranchService, error)
 	ListBranchServices(ctx context.Context, branchID string) ([]*db.BunBranchService, error)
 	GetBranchSettings(ctx context.Context, branchID string) (*db.BunBranchSetting, error)
 	UpsertBranchSettings(ctx context.Context, settings *db.BunBranchSetting) (*db.BunBranchSetting, error)
@@ -231,8 +231,13 @@ func (r *paymentRepository) ListLedger(ctx context.Context, walletID string, lim
 }
 
 func (r *paymentRepository) UpsertBranchService(ctx context.Context, svc *db.BunBranchService) (*db.BunBranchService, error) {
-	_, err := r.tenantdb.NewInsert(svc).
-		On("CONFLICT (branch_id, appointment_type_id) DO UPDATE").
+	query := r.tenantdb.NewInsert(svc)
+	if svc.DisciplineID == nil {
+		query.On("CONFLICT (branch_id, appointment_type_id) WHERE discipline_id IS NULL DO UPDATE")
+	} else {
+		query.On("CONFLICT (branch_id, appointment_type_id, discipline_id) WHERE discipline_id IS NOT NULL DO UPDATE")
+	}
+	_, err := query.
 		Set("price_centavos = EXCLUDED.price_centavos").
 		Set("is_offered = EXCLUDED.is_offered").
 		Set("updated_at = NOW()").
@@ -244,11 +249,16 @@ func (r *paymentRepository) UpsertBranchService(ctx context.Context, svc *db.Bun
 	return svc, nil
 }
 
-func (r *paymentRepository) FindBranchService(ctx context.Context, branchID, appointmentTypeID string) (*db.BunBranchService, error) {
+func (r *paymentRepository) FindBranchService(ctx context.Context, branchID, appointmentTypeID string, disciplineID *string) (*db.BunBranchService, error) {
 	var s db.BunBranchService
-	err := r.tenantdb.NewSelect(ctx, &s).
-		Where("branch_id = ? AND appointment_type_id = ?", branchID, appointmentTypeID).
-		Scan(ctx)
+	query := r.tenantdb.NewSelect(ctx, &s).
+		Where("branch_id = ? AND appointment_type_id = ?", branchID, appointmentTypeID)
+	if disciplineID == nil {
+		query.Where("discipline_id IS NULL")
+	} else {
+		query.Where("discipline_id = ?", *disciplineID)
+	}
+	err := query.Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil

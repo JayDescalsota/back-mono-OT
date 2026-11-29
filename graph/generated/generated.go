@@ -187,6 +187,7 @@ type ComplexityRoot struct {
 
 	BranchService struct {
 		AppointmentTypeID func(childComplexity int) int
+		DisciplineID      func(childComplexity int) int
 		ID                func(childComplexity int) int
 		IsOffered         func(childComplexity int) int
 		PriceCents        func(childComplexity int) int
@@ -333,7 +334,7 @@ type ComplexityRoot struct {
 		SetAssignmentActive            func(childComplexity int, id string, isActive bool) int
 		SetBranchActive                func(childComplexity int, id string, isActive bool) int
 		SetBranchPaymentMode           func(childComplexity int, mode string) int
-		SetBranchService               func(childComplexity int, appointmentTypeID string, priceCents int, isOffered bool) int
+		SetBranchService               func(childComplexity int, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) int
 		SetPractitionerHours           func(childComplexity int, practitionerID string, days []*model.PractitionerDayInput) int
 		SetRoleActive                  func(childComplexity int, id string, isActive bool) int
 		SetRolePermissions             func(childComplexity int, input model.SetRolePermissionsInput) int
@@ -858,7 +859,7 @@ type MutationResolver interface {
 	RemoveParticipant(ctx context.Context, id string) (bool, error)
 	RegisterPublicKey(ctx context.Context, publicKey string) (bool, error)
 	CreatePaymentTopUp(ctx context.Context, patientID string, amountCents int, appointmentID *string) (*model.TopUpResult, error)
-	SetBranchService(ctx context.Context, appointmentTypeID string, priceCents int, isOffered bool) (*model.BranchService, error)
+	SetBranchService(ctx context.Context, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) (*model.BranchService, error)
 	SetBranchPaymentMode(ctx context.Context, mode string) (*model.BranchPaymentSettings, error)
 	HoldAppointmentFunds(ctx context.Context, appointmentID string, patientID string, amountCents int) (bool, error)
 	ReleaseAppointmentFunds(ctx context.Context, appointmentID string) (bool, error)
@@ -1600,6 +1601,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchService.AppointmentTypeID(childComplexity), true
+	case "BranchService.disciplineId":
+		if e.ComplexityRoot.BranchService.DisciplineID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchService.DisciplineID(childComplexity), true
 	case "BranchService.id":
 		if e.ComplexityRoot.BranchService.ID == nil {
 			break
@@ -2650,7 +2657,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetBranchService(childComplexity, args["appointmentTypeId"].(string), args["priceCents"].(int), args["isOffered"].(bool)), true
+		return e.ComplexityRoot.Mutation.SetBranchService(childComplexity, args["appointmentTypeId"].(string), args["disciplineId"].(*string), args["priceCents"].(int), args["isOffered"].(bool)), true
 	case "Mutation.setPractitionerHours":
 		if e.ComplexityRoot.Mutation.SetPractitionerHours == nil {
 			break
@@ -5405,6 +5412,7 @@ type TopUpResult {
 type BranchService {
   id: ID!
   appointmentTypeId: ID!
+  disciplineId: ID
   priceCents: Int!
   isOffered: Boolean!
 }
@@ -5889,7 +5897,7 @@ type Mutation {
   removeParticipant(id: ID!): Boolean!
   registerPublicKey(public_key: String!): Boolean!
   createPaymentTopUp(patientId: ID!, amountCents: Int!, appointmentId: ID): TopUpResult!
-  setBranchService(appointmentTypeId: ID!, priceCents: Int!, isOffered: Boolean!): BranchService!
+  setBranchService(appointmentTypeId: ID!, disciplineId: ID, priceCents: Int!, isOffered: Boolean!): BranchService!
   setBranchPaymentMode(mode: String!): BranchPaymentSettings!
   holdAppointmentFunds(appointmentId: ID!, patientId: ID!, amountCents: Int!): Boolean!
   releaseAppointmentFunds(appointmentId: ID!): Boolean!
@@ -6160,6 +6168,8 @@ func (ec *executionContext) childFields_BranchService(ctx context.Context, field
 		return ec.fieldContext_BranchService_id(ctx, field)
 	case "appointmentTypeId":
 		return ec.fieldContext_BranchService_appointmentTypeId(ctx, field)
+	case "disciplineId":
+		return ec.fieldContext_BranchService_disciplineId(ctx, field)
 	case "priceCents":
 		return ec.fieldContext_BranchService_priceCents(ctx, field)
 	case "isOffered":
@@ -7997,22 +8007,30 @@ func (ec *executionContext) field_Mutation_setBranchService_args(ctx context.Con
 		return nil, err
 	}
 	args["appointmentTypeId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "priceCents",
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "disciplineId",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["disciplineId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "priceCents",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["priceCents"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "isOffered",
+	args["priceCents"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "isOffered",
 		func(ctx context.Context, v any) (bool, error) {
 			return ec.unmarshalNBoolean2bool(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["isOffered"] = arg2
+	args["isOffered"] = arg3
 	return args, nil
 }
 
@@ -11737,6 +11755,29 @@ func (ec *executionContext) _BranchService_appointmentTypeId(ctx context.Context
 	)
 }
 func (ec *executionContext) fieldContext_BranchService_appointmentTypeId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchService", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _BranchService_disciplineId(ctx context.Context, field graphql.CollectedField, obj *model.BranchService) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchService_disciplineId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DisciplineID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BranchService_disciplineId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BranchService", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
@@ -16841,7 +16882,7 @@ func (ec *executionContext) _Mutation_setBranchService(ctx context.Context, fiel
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetBranchService(ctx, fc.Args["appointmentTypeId"].(string), fc.Args["priceCents"].(int), fc.Args["isOffered"].(bool))
+			return ec.Resolvers.Mutation().SetBranchService(ctx, fc.Args["appointmentTypeId"].(string), fc.Args["disciplineId"].(*string), fc.Args["priceCents"].(int), fc.Args["isOffered"].(bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.BranchService) graphql.Marshaler {
@@ -29616,6 +29657,11 @@ func (ec *executionContext) _BranchService(ctx context.Context, sel ast.Selectio
 		case "appointmentTypeId":
 			out.Values[i] = ec._BranchService_appointmentTypeId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "disciplineId":
+			out.Values[i] = ec._BranchService_disciplineId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "priceCents":

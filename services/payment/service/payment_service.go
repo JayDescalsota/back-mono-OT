@@ -409,22 +409,26 @@ func (s *PaymentService) ListBranchServices(ctx context.Context, branchID string
 	return s.Repo.ListBranchServices(ctx, branchID)
 }
 
-func (s *PaymentService) SetBranchService(ctx context.Context, tenantID, branchID, appointmentTypeID string, priceCents int, isOffered bool) (*db.BunBranchService, error) {
+func (s *PaymentService) SetBranchService(ctx context.Context, tenantID, branchID, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) (*db.BunBranchService, error) {
 	if priceCents < 0 {
 		return nil, fmt.Errorf("price cannot be negative")
+	}
+	if disciplineID != nil && *disciplineID == "" {
+		disciplineID = nil
 	}
 	return s.Repo.UpsertBranchService(ctx, &db.BunBranchService{
 		ID:                uuid.NewString(),
 		TenantID:          tenantID,
 		BranchID:          branchID,
 		AppointmentTypeID: appointmentTypeID,
+		DisciplineID:      disciplineID,
 		PriceCents:        priceCents,
 		IsOffered:         isOffered,
 	})
 }
 
-func (s *PaymentService) GetBranchPrice(ctx context.Context, branchID, appointmentTypeID string) (int, bool, error) {
-	svc, err := s.Repo.FindBranchService(ctx, branchID, appointmentTypeID)
+func (s *PaymentService) GetBranchPrice(ctx context.Context, branchID, appointmentTypeID string, disciplineID *string) (int, bool, error) {
+	svc, err := s.Repo.FindBranchService(ctx, branchID, appointmentTypeID, disciplineID)
 	if err != nil || svc == nil {
 		return 0, false, err
 	}

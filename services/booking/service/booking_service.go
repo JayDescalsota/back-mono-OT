@@ -38,7 +38,7 @@ type BookingService struct {
 // FundsLedger is the subset of the payment service that scheduling needs.
 // Declared here (like userservice.Mailer) so booking doesn't import payment.
 type FundsLedger interface {
-	GetBranchPrice(ctx context.Context, branchID, appointmentTypeID string) (int, bool, error)
+	GetBranchPrice(ctx context.Context, branchID, appointmentTypeID string, disciplineID *string) (int, bool, error)
 	GetBranchPaymentMode(ctx context.Context, branchID string) (string, error)
 	HoldFunds(ctx context.Context, tenantID, branchID, patientID, appointmentID string, amountCents int) error
 	CaptureHold(ctx context.Context, tenantID, branchID, patientID, appointmentID string, amountCents int) error
@@ -1234,6 +1234,7 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 	}
 
 	var appointmentTypeID *string
+	var selectedAppointmentType *db.BunAppointmentType
 	if input.AppointmentTypeID != nil && *input.AppointmentTypeID != "" {
 		t, err := s.BookingRepository.GetAppointmentTypeByID(ctx, *input.AppointmentTypeID)
 		if err != nil {
@@ -1242,6 +1243,7 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 		if t == nil {
 			return nil, fmt.Errorf("appointment type not found: %s", *input.AppointmentTypeID)
 		}
+		selectedAppointmentType = t
 		appointmentTypeID = &t.ID
 	}
 
@@ -1273,13 +1275,26 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 		disciplineID = &d.ID
 	}
 
+	if selectedAppointmentType != nil && selectedAppointmentType.DisciplineMode == "required" && disciplineID == nil {
+		return nil, fmt.Errorf("discipline is required for the selected appointment type")
+	}
+
 	priceCents := 0
 	if appointmentTypeID != nil && s.Payments != nil {
 		// Snapshot the branch's price now; later catalog changes must not
 		// rewrite what this booking owes.
-		if price, offered, err := s.Payments.GetBranchPrice(ctx, tctx.BranchID, *appointmentTypeID); err == nil && offered {
-			priceCents = price
+		priceDisciplineID := (*string)(nil)
+		if selectedAppointmentType != nil && selectedAppointmentType.DisciplineMode == "required" {
+			priceDisciplineID = disciplineID
 		}
+		price, offered, err := s.Payments.GetBranchPrice(ctx, tctx.BranchID, *appointmentTypeID, priceDisciplineID)
+		if err != nil {
+			return nil, fmt.Errorf("unable to get branch service price: %w", err)
+		}
+		if !offered {
+			return nil, fmt.Errorf("selected service is not offered for this branch and discipline")
+		}
+		priceCents = price
 	}
 
 	m := &db.BunAppointment{

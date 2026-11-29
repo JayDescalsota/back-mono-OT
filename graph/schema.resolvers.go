@@ -904,15 +904,16 @@ func (r *mutationResolver) CreatePaymentTopUp(ctx context.Context, patientID str
 }
 
 // SetBranchService is the resolver for the setBranchService field.
-func (r *mutationResolver) SetBranchService(ctx context.Context, appointmentTypeID string, priceCents int, isOffered bool) (*model.BranchService, error) {
+func (r *mutationResolver) SetBranchService(ctx context.Context, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) (*model.BranchService, error) {
 	tc := sharedctx.FromContext(ctx)
-	svc, err := r.PaymentService.SetBranchService(ctx, tc.TenantID, tc.BranchID, appointmentTypeID, priceCents, isOffered)
+	svc, err := r.PaymentService.SetBranchService(ctx, tc.TenantID, tc.BranchID, appointmentTypeID, disciplineID, priceCents, isOffered)
 	if err != nil {
 		return nil, err
 	}
 	return &model.BranchService{
 		ID:                svc.ID,
 		AppointmentTypeID: svc.AppointmentTypeID,
+		DisciplineID:      svc.DisciplineID,
 		PriceCents:        svc.PriceCents,
 		IsOffered:         svc.IsOffered,
 	}, nil
@@ -1621,6 +1622,7 @@ func (r *queryResolver) BranchServices(ctx context.Context) ([]*model.BranchServ
 		out = append(out, &model.BranchService{
 			ID:                s.ID,
 			AppointmentTypeID: s.AppointmentTypeID,
+			DisciplineID:      s.DisciplineID,
 			PriceCents:        s.PriceCents,
 			IsOffered:         s.IsOffered,
 		})
