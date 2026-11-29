@@ -703,6 +703,7 @@ input AppointmentInput {
 input AppointmentUpdateInput {
   status: String
   note: String
+  practitioner_id: ID
 }
 
 input CancelAppointmentInput {

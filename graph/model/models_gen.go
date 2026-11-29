@@ -59,8 +59,9 @@ type AppointmentSlotsFilter struct {
 }
 
 type AppointmentUpdateInput struct {
-	Status *string `json:"status,omitempty"`
-	Note   *string `json:"note,omitempty"`
+	Status         *string `json:"status,omitempty"`
+	Note           *string `json:"note,omitempty"`
+	PractitionerID *string `json:"practitioner_id,omitempty"`
 }
 
 type AppointmentsFilter struct {

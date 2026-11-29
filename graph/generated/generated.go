@@ -5616,6 +5616,7 @@ input AppointmentInput {
 input AppointmentUpdateInput {
   status: String
   note: String
+  practitioner_id: ID
 }
 
 input CancelAppointmentInput {
@@ -25701,7 +25702,7 @@ func (ec *executionContext) unmarshalInputAppointmentUpdateInput(ctx context.Con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"status", "note"}
+	fieldsInOrder := [...]string{"status", "note", "practitioner_id"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -25722,6 +25723,13 @@ func (ec *executionContext) unmarshalInputAppointmentUpdateInput(ctx context.Con
 				return it, err
 			}
 			it.Note = data
+		case "practitioner_id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("practitioner_id"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PractitionerID = data
 		}
 	}
 	return it, nil

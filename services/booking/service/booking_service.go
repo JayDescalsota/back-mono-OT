@@ -1337,6 +1337,26 @@ func (s *BookingService) UpdateAppointment(ctx context.Context, id string, input
 	if input.Note != nil {
 		existing.Notes = *input.Note
 	}
+	if input.PractitionerID != nil {
+		if *input.PractitionerID == "" {
+			return nil, fmt.Errorf("practitioner is required")
+		}
+		if existing.Status != "PENDING" && existing.Status != "CONFIRMED" {
+			return nil, fmt.Errorf("cannot change practitioner for appointment in status %s", existing.Status)
+		}
+		if *input.PractitionerID != ptrStr(existing.PractitionerID) {
+			if err := s.validateWithinPractitionerHours(
+				ctx,
+				existing.BranchID,
+				*input.PractitionerID,
+				existing.StartAt,
+				existing.EndAt,
+			); err != nil {
+				return nil, err
+			}
+			existing.PractitionerID = input.PractitionerID
+		}
+	}
 	existing.UpdatedAt = time.Now()
 	existing.UpdatedAction = "UPDATE"
 	if err := s.BookingRepository.UpdateAppointment(ctx, existing); err != nil {
