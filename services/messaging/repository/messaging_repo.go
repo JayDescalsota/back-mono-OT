@@ -39,6 +39,22 @@ func (r *MessagingRepository) FindThreadByID(ctx context.Context, id string) (*d
 	return &m, nil
 }
 
+func (r *MessagingRepository) FindDirectThreadByKey(ctx context.Context, directKey string) (*db.BunMessageThread, error) {
+	var m db.BunMessageThread
+	err := r.tenantdb.NewSelect(ctx, &m).
+		Where("direct_key = ?", directKey).
+		Where("is_active = true").
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
 func (r *MessagingRepository) FindThreadsByParticipant(ctx context.Context, participantID string) ([]*db.BunMessageThread, error) {
 	var participants []*db.BunMessageParticipant
 	err := r.alldb.NewSelect(ctx, &participants).

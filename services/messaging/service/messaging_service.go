@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/clinicmanager/services/messaging/db"
@@ -85,6 +87,37 @@ func (s *MessagingService) GetThreadsByParticipant(ctx context.Context, particip
 	return s.Repo.FindThreadsByParticipant(ctx, targetID)
 }
 
+var errDirectThreadAlreadyExists = errors.New("direct conversation already exists")
+
+func directThreadKey(userID string, input model.ThreadInput) *string {
+	if userID == "" || !strings.EqualFold(input.Type, "direct") {
+		return nil
+	}
+
+	participants := map[string]struct{}{userID: {}}
+	for _, participant := range input.Participants {
+		if participant != nil && participant.ParticipantID != "" {
+			participants[participant.ParticipantID] = struct{}{}
+		}
+	}
+	if len(participants) != 2 {
+		return nil
+	}
+
+	var otherID string
+	for participantID := range participants {
+		if participantID != userID {
+			otherID = participantID
+			break
+		}
+	}
+	if userID > otherID {
+		userID, otherID = otherID, userID
+	}
+	key := userID + ":" + otherID
+	return &key
+}
+
 func (s *MessagingService) CreateThread(ctx context.Context, input model.ThreadInput) (*db.BunMessageThread, error) {
 	tctx := sharedCtx.FromContext(ctx)
 	if tctx.UserID == "" {
@@ -92,6 +125,17 @@ func (s *MessagingService) CreateThread(ctx context.Context, input model.ThreadI
 	}
 	if tctx.TenantID == "" {
 		return nil, fmt.Errorf("tenant not identified")
+	}
+
+	directKey := directThreadKey(tctx.UserID, input)
+	if directKey != nil {
+		existing, err := s.Repo.FindDirectThreadByKey(ctx, *directKey)
+		if err != nil {
+			return nil, err
+		}
+		if existing != nil {
+			return nil, errDirectThreadAlreadyExists
+		}
 	}
 
 	now := time.Now()
@@ -103,6 +147,7 @@ func (s *MessagingService) CreateThread(ctx context.Context, input model.ThreadI
 		Title:         input.Title,
 		Type:          input.Type,
 		IsActive:      true,
+		DirectKey:     directKey,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 		CreatedAction: "CREATE",
@@ -110,6 +155,15 @@ func (s *MessagingService) CreateThread(ctx context.Context, input model.ThreadI
 	}
 	m.CreatedBy = &tctx.UserID
 	if err := s.Repo.CreateThread(ctx, m); err != nil {
+		if directKey != nil {
+			existing, lookupErr := s.Repo.FindDirectThreadByKey(ctx, *directKey)
+			if lookupErr != nil {
+				return nil, fmt.Errorf("create direct thread: %v; check for existing thread: %w", err, lookupErr)
+			}
+			if existing != nil {
+				return nil, errDirectThreadAlreadyExists
+			}
+		}
 		return nil, err
 	}
 

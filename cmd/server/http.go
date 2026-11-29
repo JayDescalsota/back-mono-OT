@@ -84,7 +84,7 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client) *ht
 	app = middleware.RecoveryMiddleware(app)
 	app = withCORS(app)
 
-	// Timeouts stop one slow client from holding a connection forever.
+	// SSE handlers clear the write deadline so their long-lived streams can stay open.
 	return &http.Server{
 		Addr:         ":" + cfg.Port,
 		Handler:      app,

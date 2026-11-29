@@ -45,3 +45,7 @@ func (rw *responseWriter) Flush() {
 		f.Flush()
 	}
 }
+
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
+}

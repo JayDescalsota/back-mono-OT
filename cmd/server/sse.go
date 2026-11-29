@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -48,6 +49,11 @@ func sseHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Clien
 		return
 	}
 
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil {
+		http.Error(w, "could not disable streaming write timeout", http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -57,6 +63,11 @@ func sseHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Clien
 	if !ok {
 		return
 	}
+
+	if _, err := fmt.Fprint(writer, ": connected\n\n"); err != nil {
+		return
+	}
+	flusher.Flush()
 
 	streamStart := "$"
 	if lastID != "" {
@@ -88,6 +99,8 @@ func sseHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Clien
 
 		for _, stream := range streams {
 			for _, m := range stream.Messages {
+				streamStart = m.ID
+
 				threadID, _ := m.Values["thread_id"].(string)
 				senderID, _ := m.Values["sender_id"].(string)
 				body, _ := m.Values["body"].(string)
@@ -117,11 +130,8 @@ func sseHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Clien
 					"nonce":      nonce,
 					"created_at": createdAt,
 				})
-				fmt.Fprintf(writer, "data: %s\n\n", payload)
+				fmt.Fprintf(writer, "id: %s\ndata: %s\n\n", m.ID, payload)
 				flusher.Flush()
-
-				// Remember where we are so a reconnect can resume after this.
-				streamStart = m.ID
 			}
 		}
 	}
