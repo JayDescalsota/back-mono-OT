@@ -131,6 +131,26 @@ func (r *requiredWhen) match() string {
 	return "all"
 }
 
+// patientOnly reports whether every rule reads from the patient record.
+// Those rules decide whether a question applies to the patient, so they gate
+// visibility instead of making the question required.
+func (r *requiredWhen) patientOnly() bool {
+	rules := r.conditions()
+	if len(rules) == 0 {
+		return false
+	}
+	for _, rule := range rules {
+		if rule.Source != "patient" {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *requiredWhen) gatesVisibility() bool {
+	return r != nil && (r.OnlyShowWhenSatisfied || r.patientOnly())
+}
+
 func (r conditionRule) stringValue() (string, bool) {
 	var value string
 	if len(r.Value) == 0 || json.Unmarshal(r.Value, &value) != nil {
@@ -922,12 +942,12 @@ func validateAnswers(schema templateSchema, values map[string]json.RawMessage, p
 			continue
 		}
 		condition := component.dependencyCondition()
-		if condition != nil && condition.OnlyShowWhenSatisfied && !conditionSatisfied(condition, values, byID, patient) {
+		if condition.gatesVisibility() && !conditionSatisfied(condition, values, byID, patient) {
 			continue
 		}
 		raw, provided := values[component.Key]
 		required := component.Required
-		if condition != nil && !condition.OnlyShowWhenSatisfied {
+		if condition != nil && !condition.gatesVisibility() {
 			required = required || conditionSatisfied(condition, values, byID, patient)
 		}
 		if !provided || !isAnswered(raw) {

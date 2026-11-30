@@ -1088,7 +1088,9 @@ const patientConditionSchema = `{
     {"id":"extra","key":"extra","type":"shortText","label":"Extra","width":12,"required":false,"options":[],
      "condition":{"rules":[{"source":"patient","patientField":"sex","operator":"is","value":"female"}],"mode":"all","onlyShowWhenSatisfied":false}},
     {"id":"age_note","key":"age_note","type":"shortText","label":"Age note","width":12,"required":false,"options":[],
-     "condition":{"rules":[{"source":"patient","patientField":"age","operator":"between","value":[5,10]}],"mode":"all","onlyShowWhenSatisfied":true}}
+     "condition":{"rules":[{"source":"patient","patientField":"age","operator":"between","value":[5,10]}],"mode":"all","onlyShowWhenSatisfied":true}},
+    {"id":"required_male","key":"required_male","type":"shortText","label":"Male note","width":12,"required":true,"options":[],
+     "condition":{"rules":[{"source":"patient","patientField":"sex","operator":"is","value":"male"}],"mode":"all","onlyShowWhenSatisfied":false}}
   ]
 }`
 
@@ -1148,8 +1150,11 @@ func TestPatientConditionsUsePatientDataWhenSubmitting(t *testing.T) {
 	svc.PatientContext = func(context.Context, string, string) (*PatientContext, error) {
 		return &PatientContext{Sex: "female", Age: &age}, nil
 	}
-	if _, err := svc.Submit(ctx, template.ID, `{}`, &contextType, &appointmentID, nil); err == nil {
-		t.Fatal("expected the patient-conditioned question to be required for a matching patient")
+	// Female answers see "extra" and "age_note", but patient conditions never
+	// make them required while the explicit "required" flag on "required_male"
+	// is hidden for this patient.
+	if _, err := svc.Submit(ctx, template.ID, `{}`, &contextType, &appointmentID, nil); err != nil {
+		t.Fatalf("Submit for a matching female patient: %v", err)
 	}
 	if _, err := svc.Submit(ctx, template.ID, `{"extra":"ok","age_note":"seen"}`, &contextType, &appointmentID, nil); err != nil {
 		t.Fatalf("Submit with patient answers: %v", err)
@@ -1158,8 +1163,11 @@ func TestPatientConditionsUsePatientDataWhenSubmitting(t *testing.T) {
 	svc.PatientContext = func(context.Context, string, string) (*PatientContext, error) {
 		return &PatientContext{Sex: "male", Age: &age}, nil
 	}
-	if _, err := svc.Submit(ctx, template.ID, `{}`, &contextType, &appointmentID, nil); err != nil {
-		t.Fatalf("Submit for a patient that does not match the conditions: %v", err)
+	if _, err := svc.Submit(ctx, template.ID, `{}`, &contextType, &appointmentID, nil); err == nil {
+		t.Fatal("expected the explicitly required male question to be required")
+	}
+	if _, err := svc.Submit(ctx, template.ID, `{"required_male":"ok"}`, &contextType, &appointmentID, nil); err != nil {
+		t.Fatalf("Submit for a male patient: %v", err)
 	}
 }
 
@@ -1180,5 +1188,45 @@ func TestPatientConditionsHideWhenPatientDataIsUnavailable(t *testing.T) {
 	// required and the hidden item stays hidden.
 	if _, err := svc.Submit(ctx, template.ID, `{}`, nil, nil, nil); err != nil {
 		t.Fatalf("Submit without patient data: %v", err)
+	}
+}
+
+func TestMixedConditionsStillRequireAnAnswer(t *testing.T) {
+	repo := newFakeTemplateRepo()
+	svc := newTestService(repo)
+	ctx := testContext()
+
+	const schema = `{
+	  "schemaVersion": 1,
+	  "components": [
+	    {"id":"trigger","key":"trigger","type":"shortText","label":"Trigger","width":12,"required":false,"options":[]},
+	    {"id":"follow","key":"follow","type":"shortText","label":"Follow up","width":12,"required":false,"options":[],
+	     "condition":{"rules":[
+	       {"source":"patient","patientField":"sex","operator":"is","value":"male"},
+	       {"fieldId":"trigger","operator":"isFilled"}
+	     ],"mode":"all","onlyShowWhenSatisfied":false}}
+	  ]
+	}`
+	template, err := svc.Create(ctx, "Mixed conditions", "assessment", nil, nil, schema)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := svc.Publish(ctx, template.ID); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	appointmentID := "11111111-1111-4111-8111-111111111111"
+	contextType := "appointment"
+	svc.PatientContext = func(context.Context, string, string) (*PatientContext, error) {
+		return &PatientContext{Sex: "male"}, nil
+	}
+	if _, err := svc.Submit(ctx, template.ID, `{}`, &contextType, &appointmentID, nil); err != nil {
+		t.Fatalf("Submit while the mixed condition is unmet: %v", err)
+	}
+	if _, err := svc.Submit(ctx, template.ID, `{"trigger":"yes"}`, &contextType, &appointmentID, nil); err == nil {
+		t.Fatal("expected the mixed condition to require the follow-up answer")
+	}
+	if _, err := svc.Submit(ctx, template.ID, `{"trigger":"yes","follow":"noted"}`, &contextType, &appointmentID, nil); err != nil {
+		t.Fatalf("Submit with the follow-up answer: %v", err)
 	}
 }
