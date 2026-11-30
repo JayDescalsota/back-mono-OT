@@ -17,6 +17,9 @@ import (
 	bookingservice "github.com/clinicmanager/services/booking/service"
 	db3 "github.com/clinicmanager/services/messaging/db"
 	messagingmodel "github.com/clinicmanager/services/messaging/graph/model"
+	notificationdb "github.com/clinicmanager/services/notification/db"
+	notificationmodel "github.com/clinicmanager/services/notification/model"
+	notificationservice "github.com/clinicmanager/services/notification/service"
 	db1 "github.com/clinicmanager/services/patient/db"
 	patientmodel "github.com/clinicmanager/services/patient/graph/model"
 	paymentservice "github.com/clinicmanager/services/payment/service"
@@ -817,17 +820,36 @@ func (r *mutationResolver) UpdateSlotStatus(ctx context.Context, id string, stat
 
 // CreateAppointment is the resolver for the createAppointment field.
 func (r *mutationResolver) CreateAppointment(ctx context.Context, input model.AppointmentInput) (*db.BunAppointment, error) {
-	return r.BookingService.CreateAppointment(ctx, mustToSvc[bookingmodel.AppointmentInput](input))
+	appointment, err := r.BookingService.CreateAppointment(ctx, mustToSvc[bookingmodel.AppointmentInput](input))
+	if err != nil {
+		return nil, err
+	}
+	r.notifyNewAppointment(ctx, appointment)
+	return appointment, nil
 }
 
 // UpdateAppointment is the resolver for the updateAppointment field.
 func (r *mutationResolver) UpdateAppointment(ctx context.Context, id string, input model.AppointmentUpdateInput) (*db.BunAppointment, error) {
-	return r.BookingService.UpdateAppointment(ctx, id, mustToSvc[bookingmodel.AppointmentUpdateInput](input))
+	appointment, err := r.BookingService.UpdateAppointment(ctx, id, mustToSvc[bookingmodel.AppointmentUpdateInput](input))
+	if err != nil {
+		return nil, err
+	}
+	if input.PractitionerID != nil {
+		r.notifyAppointment(ctx, appointment, notificationservice.ActionAssigned, "Appointment assigned to you", func(_ *db.BunAppointment, when string) string {
+			return "You were assigned an appointment on " + when + "."
+		})
+	}
+	return appointment, nil
 }
 
 // ConfirmAppointment is the resolver for the confirmAppointment field.
 func (r *mutationResolver) ConfirmAppointment(ctx context.Context, id string) (*db.BunAppointment, error) {
-	return r.BookingService.ConfirmAppointment(ctx, id)
+	appointment, err := r.BookingService.ConfirmAppointment(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	r.notifyConfirmedAppointment(ctx, appointment)
+	return appointment, nil
 }
 
 // StartAppointment is the resolver for the startAppointment field.
@@ -842,12 +864,22 @@ func (r *mutationResolver) CompleteAppointment(ctx context.Context, id string) (
 
 // CancelAppointment is the resolver for the cancelAppointment field.
 func (r *mutationResolver) CancelAppointment(ctx context.Context, id string, input model.CancelAppointmentInput) (*db.BunAppointment, error) {
-	return r.BookingService.CancelAppointment(ctx, id, input.Reason)
+	appointment, err := r.BookingService.CancelAppointment(ctx, id, input.Reason)
+	if err != nil {
+		return nil, err
+	}
+	r.notifyCancelledAppointment(ctx, appointment)
+	return appointment, nil
 }
 
 // RescheduleAppointment is the resolver for the rescheduleAppointment field.
 func (r *mutationResolver) RescheduleAppointment(ctx context.Context, id string, input model.RescheduleAppointmentInput) (*db.BunAppointment, error) {
-	return r.BookingService.RescheduleAppointment(ctx, id, mustToSvc[bookingmodel.RescheduleAppointmentInput](input))
+	appointment, err := r.BookingService.RescheduleAppointment(ctx, id, mustToSvc[bookingmodel.RescheduleAppointmentInput](input))
+	if err != nil {
+		return nil, err
+	}
+	r.notifyRescheduledAppointment(ctx, appointment)
+	return appointment, nil
 }
 
 // SetAppointmentGoals is the resolver for the setAppointmentGoals field.
@@ -897,6 +929,8 @@ func (r *mutationResolver) DeleteThread(ctx context.Context, id string) (bool, e
 
 // SendMessage is the resolver for the sendMessage field.
 func (r *mutationResolver) SendMessage(ctx context.Context, input model.MessageInput) (*db3.BunMessage, error) {
+	// Messages are delivered through the messaging SSE stream and the chat
+	// badge, so they intentionally do not create inbox notifications.
 	return r.MessagingService.SendMessage(ctx, mustToSvc[messagingmodel.MessageInput](input))
 }
 
@@ -913,6 +947,11 @@ func (r *mutationResolver) AddParticipant(ctx context.Context, input model.Parti
 // RemoveParticipant is the resolver for the removeParticipant field.
 func (r *mutationResolver) RemoveParticipant(ctx context.Context, id string) (bool, error) {
 	return r.MessagingService.RemoveParticipant(ctx, id)
+}
+
+// MarkThreadRead is the resolver for the markThreadRead field.
+func (r *mutationResolver) MarkThreadRead(ctx context.Context, threadID string) (bool, error) {
+	return r.MessagingService.MarkThreadRead(ctx, threadID)
 }
 
 // RegisterPublicKey is the resolver for the registerPublicKey field.
@@ -1011,6 +1050,52 @@ func (r *mutationResolver) ReleaseAppointmentFunds(ctx context.Context, appointm
 		return false, err
 	}
 	return true, nil
+}
+
+// MarkNotificationRead is the resolver for the markNotificationRead field.
+func (r *mutationResolver) MarkNotificationRead(ctx context.Context, id string) (bool, error) {
+	if err := r.NotificationService.MarkRead(ctx, id); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// MarkAllNotificationsRead is the resolver for the markAllNotificationsRead field.
+func (r *mutationResolver) MarkAllNotificationsRead(ctx context.Context) (bool, error) {
+	if err := r.NotificationService.MarkAllRead(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// SetNotificationSubscriptions is the resolver for the setNotificationSubscriptions field.
+func (r *mutationResolver) SetNotificationSubscriptions(ctx context.Context, topics []*model.NotificationTopicInput) ([]*model.NotificationTopic, error) {
+	selection := make([]notificationmodel.Topic, 0, len(topics))
+	for _, topic := range topics {
+		if topic == nil {
+			continue
+		}
+		selection = append(selection, notificationmodel.Topic{Module: topic.Module, Action: topic.Action})
+	}
+	saved, err := r.NotificationService.SetSubscriptions(ctx, selection)
+	if err != nil {
+		return nil, err
+	}
+	return toNotificationTopics(saved), nil
+}
+
+// ReadAt is the resolver for the read_at field.
+func (r *notificationResolver) ReadAt(ctx context.Context, obj *notificationdb.BunNotification) (*string, error) {
+	if obj.ReadAt == nil {
+		return nil, nil
+	}
+	formatted := obj.ReadAt.Format(time.RFC3339)
+	return &formatted, nil
+}
+
+// CreatedAt is the resolver for the created_at field.
+func (r *notificationResolver) CreatedAt(ctx context.Context, obj *notificationdb.BunNotification) (string, error) {
+	return obj.CreatedAt.Format(time.RFC3339), nil
 }
 
 // DateOfBirth is the resolver for the dateOfBirth field.
@@ -1728,6 +1813,35 @@ func (r *queryResolver) BranchPaymentMode(ctx context.Context) (string, error) {
 	return r.PaymentService.GetBranchPaymentMode(ctx, tc.BranchID)
 }
 
+// Notifications is the resolver for the notifications field.
+func (r *queryResolver) Notifications(ctx context.Context, unreadOnly *bool, limit *int) ([]*notificationdb.BunNotification, error) {
+	onlyUnread := unreadOnly != nil && *unreadOnly
+	maxRows := 30
+	if limit != nil {
+		maxRows = *limit
+	}
+	return r.NotificationService.List(ctx, onlyUnread, maxRows)
+}
+
+// NotificationUnreadCount is the resolver for the notificationUnreadCount field.
+func (r *queryResolver) NotificationUnreadCount(ctx context.Context) (int, error) {
+	return r.NotificationService.UnreadCount(ctx)
+}
+
+// NotificationTopics is the resolver for the notificationTopics field.
+func (r *queryResolver) NotificationTopics(ctx context.Context) ([]*model.NotificationTopic, error) {
+	return toNotificationTopics(r.NotificationService.Topics()), nil
+}
+
+// NotificationSubscriptions is the resolver for the notificationSubscriptions field.
+func (r *queryResolver) NotificationSubscriptions(ctx context.Context) ([]*model.NotificationTopic, error) {
+	topics, err := r.NotificationService.Subscriptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return toNotificationTopics(topics), nil
+}
+
 // BranchID is the resolver for the branch_id field.
 func (r *scheduleExceptionResolver) BranchID(ctx context.Context, obj *db.BunScheduleException) (string, error) {
 	return "", nil
@@ -1882,6 +1996,9 @@ func (r *Resolver) MessageThread() generated.MessageThreadResolver { return &mes
 // Mutation returns generated.MutationResolver implementation.
 func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResolver{r} }
 
+// Notification returns generated.NotificationResolver implementation.
+func (r *Resolver) Notification() generated.NotificationResolver { return &notificationResolver{r} }
+
 // Patient returns generated.PatientResolver implementation.
 func (r *Resolver) Patient() generated.PatientResolver { return &patientResolver{r} }
 
@@ -1929,6 +2046,7 @@ type (
 	messageParticipantResolver       struct{ *Resolver }
 	messageThreadResolver            struct{ *Resolver }
 	mutationResolver                 struct{ *Resolver }
+	notificationResolver             struct{ *Resolver }
 	patientResolver                  struct{ *Resolver }
 	practitionerAvailabilityResolver struct{ *Resolver }
 	practitionerBranchResolver       struct{ *Resolver }

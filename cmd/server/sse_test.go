@@ -14,10 +14,16 @@ import (
 type sseTestResponseWriter struct {
 	*httptest.ResponseRecorder
 	writeDeadline time.Time
+	readDeadline  time.Time
 }
 
 func (w *sseTestResponseWriter) SetWriteDeadline(deadline time.Time) error {
 	w.writeDeadline = deadline
+	return nil
+}
+
+func (w *sseTestResponseWriter) SetReadDeadline(deadline time.Time) error {
+	w.readDeadline = deadline
 	return nil
 }
 
@@ -34,6 +40,10 @@ func TestSSEHandlerClearsWriteTimeoutAndFlushesConnection(t *testing.T) {
 
 	if !response.writeDeadline.IsZero() {
 		t.Fatalf("expected write deadline to be cleared, got %v", response.writeDeadline)
+	}
+	// The server's ReadTimeout would otherwise close the stream after 10s.
+	if !response.readDeadline.IsZero() {
+		t.Fatalf("expected read deadline to be cleared, got %v", response.readDeadline)
 	}
 	if response.Code != 200 {
 		t.Fatalf("expected status 200, got %d", response.Code)

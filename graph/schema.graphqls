@@ -551,6 +551,32 @@ type AppointmentGoal {
   goal: Goal!
 }
 
+type NotificationTopic {
+  module: String!
+  action: String!
+  label: String!
+  description: String!
+}
+
+input NotificationTopicInput {
+  module: String!
+  action: String!
+}
+
+type Notification {
+  id: ID!
+  recipient_id: ID!
+  type: String!
+  module: String!
+  action: String!
+  title: String!
+  body: String!
+  entity_type: String
+  entity_id: ID
+  read_at: DateTime
+  created_at: DateTime!
+}
+
 type SoapNote {
   id: ID!
   appointment_id: ID!
@@ -984,6 +1010,10 @@ type Query {
   pendingTopUps(patientId: ID!): [PaymentTopUp!]!
   branchServices: [BranchService!]!
   branchPaymentMode: String!
+  notifications(unreadOnly: Boolean = false, limit: Int = 30): [Notification!]!
+  notificationUnreadCount: Int!
+  notificationTopics: [NotificationTopic!]!
+  notificationSubscriptions: [NotificationTopic!]!
 }
 
 type Mutation {
@@ -1075,6 +1105,7 @@ type Mutation {
   deleteMessage(id: ID!): Boolean!
   addParticipant(input: ParticipantInput!): MessageParticipant!
   removeParticipant(id: ID!): Boolean!
+  markThreadRead(threadId: ID!): Boolean!
   registerPublicKey(public_key: String!): Boolean!
   createPaymentTopUp(patientId: ID!, amountCents: Int!, appointmentId: ID): TopUpResult!
   createAppointmentType(input: CreateAppointmentTypeInput!): AppointmentType!
@@ -1084,4 +1115,7 @@ type Mutation {
   setBranchPaymentMode(mode: String!): BranchPaymentSettings!
   holdAppointmentFunds(appointmentId: ID!, patientId: ID!, amountCents: Int!): Boolean!
   releaseAppointmentFunds(appointmentId: ID!): Boolean!
+  markNotificationRead(id: ID!): Boolean!
+  markAllNotificationsRead: Boolean!
+  setNotificationSubscriptions(topics: [NotificationTopicInput!]!): [NotificationTopic!]!
 }

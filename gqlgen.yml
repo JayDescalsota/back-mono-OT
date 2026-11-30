@@ -64,6 +64,8 @@ models:
     model: github.com/clinicmanager/services/booking/db.BunAppointmentGoal
   SoapNote:
     model: github.com/clinicmanager/services/booking/db.BunSoapNote
+  Notification:
+    model: github.com/clinicmanager/services/notification/db.BunNotification
   ScheduleException:
     model: github.com/clinicmanager/services/booking/db.BunScheduleException
   MessageThread:

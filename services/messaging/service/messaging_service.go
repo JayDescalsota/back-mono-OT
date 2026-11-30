@@ -473,6 +473,23 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, id string) (bo
 	return true, nil
 }
 
+// MarkThreadRead moves the caller's read cursor to now, which clears the
+// unread badge for that thread.
+func (s *MessagingService) MarkThreadRead(ctx context.Context, threadID string) (bool, error) {
+	tctx := sharedCtx.FromContext(ctx)
+	if tctx.UserID == "" {
+		return false, fmt.Errorf("user not authenticated")
+	}
+	if threadID == "" {
+		return false, fmt.Errorf("thread id is required")
+	}
+	if err := s.Repo.MarkParticipantRead(ctx, threadID, tctx.UserID); err != nil {
+		return false, err
+	}
+	s.cacheDel(ctx, cache.Key("messaging", "thread", threadID, "messages"))
+	return true, nil
+}
+
 // E2EE Key Methods
 
 func (s *MessagingService) RegisterPublicKey(ctx context.Context, publicKey string) (bool, error) {

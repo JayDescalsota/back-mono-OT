@@ -216,6 +216,18 @@ type MessageInput struct {
 type Mutation struct {
 }
 
+type NotificationTopic struct {
+	Module      string `json:"module"`
+	Action      string `json:"action"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+}
+
+type NotificationTopicInput struct {
+	Module string `json:"module"`
+	Action string `json:"action"`
+}
+
 type ParticipantInput struct {
 	ThreadID      string `json:"thread_id"`
 	ParticipantID string `json:"participant_id"`

@@ -53,6 +53,11 @@ func sseHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Clien
 		http.Error(w, "could not disable streaming write timeout", http.StatusInternalServerError)
 		return
 	}
+	// ReadTimeout would cancel the context every 10s and drop the stream.
+	if err := http.NewResponseController(w).SetReadDeadline(time.Time{}); err != nil {
+		http.Error(w, "could not disable streaming read timeout", http.StatusInternalServerError)
+		return
+	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -87,11 +92,11 @@ func sseHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Clien
 		args := &redis.XReadArgs{
 			Streams: []string{redisChatStream, streamStart},
 			Count:   20,
-			Block:   10000,
+			Block:   redisBlockMillis,
 		}
 		streams, err := redisClient.XRead(r.Context(), args).Result()
 		if err != nil {
-			if err == redis.Nil {
+			if err == redis.Nil || isTimeout(err) {
 				continue
 			}
 			return

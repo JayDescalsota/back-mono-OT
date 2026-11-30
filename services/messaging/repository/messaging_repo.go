@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/clinicmanager/services/messaging/db"
 	shareddb "github.com/clinicmanager/shared/db"
@@ -227,4 +228,14 @@ func (r *MessagingRepository) FindThreadKey(ctx context.Context, threadID, userI
 		return nil, err
 	}
 	return &m, nil
+}
+
+// MarkParticipantRead stamps the user's read cursor for a thread. The SSE
+// stream and the thread list use last_read_at to decide what is unread.
+func (r *MessagingRepository) MarkParticipantRead(ctx context.Context, threadID, participantID string) error {
+	_, err := r.db.NewUpdate(ctx, (*db.BunMessageParticipant)(nil)).
+		Set("last_read_at = ?, updated_at = ?, updated_action = 'READ'", time.Now(), time.Now()).
+		Where("thread_id = ? AND participant_id = ? AND is_active = true", threadID, participantID).
+		Exec(ctx)
+	return err
 }

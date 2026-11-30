@@ -12,6 +12,8 @@ import (
 	bookingservice "github.com/clinicmanager/services/booking/service"
 	messagingrepo "github.com/clinicmanager/services/messaging/repository"
 	messagingservice "github.com/clinicmanager/services/messaging/service"
+	notificationrepo "github.com/clinicmanager/services/notification/repository"
+	notificationservice "github.com/clinicmanager/services/notification/service"
 	patientrepo "github.com/clinicmanager/services/patient/repository"
 	patientservice "github.com/clinicmanager/services/patient/service"
 	paymentrepo "github.com/clinicmanager/services/payment/repository"
@@ -37,13 +39,14 @@ const (
 // Rule: ONLY repositories may touch the database. Services and GraphQL
 // resolvers never see *bun.DB — they go through these.
 type Repositories struct {
-	Users     *userrepo.UserRepo
-	Tenants   *tenantrepo.TenantRepo
-	Patients  *patientrepo.PatientRepository
-	Bookings  *bookingrepo.BookingRepository
-	Messaging *messagingrepo.MessagingRepository
-	Payments  paymentrepo.PaymentRepository
-	Templates *templaterepo.TemplateRepo
+	Users         *userrepo.UserRepo
+	Tenants       *tenantrepo.TenantRepo
+	Patients      *patientrepo.PatientRepository
+	Bookings      *bookingrepo.BookingRepository
+	Messaging     *messagingrepo.MessagingRepository
+	Payments      paymentrepo.PaymentRepository
+	Templates     *templaterepo.TemplateRepo
+	Notifications *notificationrepo.NotificationRepository
 }
 
 // newRepositories builds one repository per domain on the shared DB pool.
@@ -52,27 +55,29 @@ type Repositories struct {
 func newRepositories(db *bun.DB) Repositories {
 	dbSet := sharedDB.NewDBSet(db)
 	return Repositories{
-		Users:     userrepo.NewUserRepo(dbSet),
-		Tenants:   tenantrepo.NewTenantRepo(dbSet),
-		Patients:  patientrepo.NewPatientRepository(dbSet),
-		Bookings:  bookingrepo.NewBookingRepository(dbSet),
-		Messaging: messagingrepo.NewMessagingRepository(dbSet),
-		Payments:  paymentrepo.NewPaymentRepository(dbSet),
-		Templates: templaterepo.NewTemplateRepo(db),
+		Users:         userrepo.NewUserRepo(dbSet),
+		Tenants:       tenantrepo.NewTenantRepo(dbSet),
+		Patients:      patientrepo.NewPatientRepository(dbSet),
+		Bookings:      bookingrepo.NewBookingRepository(dbSet),
+		Messaging:     messagingrepo.NewMessagingRepository(dbSet),
+		Payments:      paymentrepo.NewPaymentRepository(dbSet),
+		Templates:     templaterepo.NewTemplateRepo(db),
+		Notifications: notificationrepo.NewNotificationRepository(dbSet),
 	}
 }
 
 // Services groups every domain's business logic in one place.
 // Each service only talks to its own repository (plus Redis for cache).
 type Services struct {
-	Auth      *userservice.AuthService
-	Users     *userservice.UserService
-	Tenants   *tenantservice.TenantService
-	Patients  *patientservice.PatientService
-	Bookings  *bookingservice.BookingService
-	Messaging *messagingservice.MessagingService
-	Payments  *paymentservice.PaymentService
-	Templates *templateservice.TemplateService
+	Auth          *userservice.AuthService
+	Users         *userservice.UserService
+	Tenants       *tenantservice.TenantService
+	Patients      *patientservice.PatientService
+	Bookings      *bookingservice.BookingService
+	Messaging     *messagingservice.MessagingService
+	Payments      *paymentservice.PaymentService
+	Templates     *templateservice.TemplateService
+	Notifications *notificationservice.NotificationService
 }
 
 // newServices builds the business-logic layer on top of the repositories.
@@ -243,14 +248,15 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 	}
 
 	return Services{
-		Auth:      auth,
-		Users:     userservice.NewUserService(repos.Users, sharedCtx.UserIDFromCtx, redisClient),
-		Tenants:   tenants,
-		Patients:  patients,
-		Bookings:  bookings,
-		Messaging: messagingservice.NewMessagingService(repos.Messaging, redisClient, messagingservice.NewEncryptor(cfg.MessageEncryptionKey)),
-		Payments:  payments,
-		Templates: templates,
+		Auth:          auth,
+		Users:         userservice.NewUserService(repos.Users, sharedCtx.UserIDFromCtx, redisClient),
+		Tenants:       tenants,
+		Patients:      patients,
+		Bookings:      bookings,
+		Messaging:     messagingservice.NewMessagingService(repos.Messaging, redisClient, messagingservice.NewEncryptor(cfg.MessageEncryptionKey)),
+		Payments:      payments,
+		Templates:     templates,
+		Notifications: notificationservice.NewNotificationService(repos.Notifications, redisClient),
 	}
 }
 

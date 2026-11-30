@@ -49,6 +49,7 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client) *ht
 		services.Messaging,
 		services.Payments,
 		services.Templates,
+		services.Notifications,
 	)
 	graphqlServer := handler.NewDefaultServer(generated.NewExecutableSchema(generated.Config{Resolvers: resolver}))
 	mux.Handle("/graphql", sharedCtx.Tenant(graphqlServer))
@@ -76,6 +77,12 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client) *ht
 	// one event per new message. ?userId=… decides whose messages to send.
 	mux.HandleFunc("GET /sse/messages", func(w http.ResponseWriter, r *http.Request) {
 		sseHandler(w, r, redisClient)
+	})
+
+	// Realtime notification stream. Same idea as chat: the browser holds the
+	// connection open and receives one event per notification for that user.
+	mux.HandleFunc("GET /sse/notifications", func(w http.ResponseWriter, r *http.Request) {
+		notificationSSEHandler(w, r, redisClient)
 	})
 
 	var app http.Handler = mux
