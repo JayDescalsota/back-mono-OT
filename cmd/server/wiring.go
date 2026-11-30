@@ -166,7 +166,43 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 		}
 		return fmt.Errorf("forbidden: branch membership required")
 	}
+	templateServiceScope := func(ctx context.Context, appointmentTypeID string, disciplineID *string) error {
+		if appointmentTypeID == "" {
+			return nil
+		}
+		appointmentType, err := repos.Bookings.GetAppointmentTypeByID(ctx, appointmentTypeID)
+		if err != nil {
+			return err
+		}
+		if appointmentType == nil || !appointmentType.IsActive {
+			return fmt.Errorf("the selected service is no longer available")
+		}
+		if disciplineID == nil || *disciplineID == "" {
+			if appointmentType.DisciplineMode == "required" {
+				return fmt.Errorf("choose a discipline for this service")
+			}
+			return nil
+		}
+		discipline, err := repos.Bookings.GetTherapyDisciplineByID(ctx, *disciplineID)
+		if err != nil {
+			return err
+		}
+		if discipline == nil || !discipline.IsActive {
+			return fmt.Errorf("the selected discipline is no longer available")
+		}
+		offered, err := repos.Bookings.ListDisciplinesByType(ctx, appointmentTypeID)
+		if err != nil {
+			return err
+		}
+		for _, candidate := range offered {
+			if candidate.ID == *disciplineID {
+				return nil
+			}
+		}
+		return fmt.Errorf("the selected discipline is not offered for this service")
+	}
 	templates := templateservice.NewTemplateService(repos.Templates, templateAuthorization, templateMembership)
+	templates.ValidateService = templateServiceScope
 
 	bookings := bookingservice.NewBookingService(repos.Bookings, redisClient)
 	bookings.Payments = payments
@@ -179,16 +215,54 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 		return branch.Timezone, nil
 	}
 
+	patients := patientservice.NewPatientService(repos.Patients, redisClient)
+	templates.PatientContext = func(ctx context.Context, contextType, contextID string) (*templateservice.PatientContext, error) {
+		scope := sharedCtx.FromContext(ctx)
+		patientID := ""
+		switch contextType {
+		case "appointment":
+			appointment, err := bookings.GetAppointmentByID(ctx, contextID)
+			if err != nil || appointment == nil || appointment.PatientID == nil {
+				return nil, err
+			}
+			if appointment.BranchID != scope.BranchID {
+				return nil, nil
+			}
+			patientID = *appointment.PatientID
+		case "patient":
+			patientID = contextID
+		default:
+			return nil, nil
+		}
+		patient, err := patients.GetPatientByID(ctx, patientID)
+		if err != nil || patient == nil {
+			return nil, err
+		}
+		age := ageInYears(patient.DateOfBirth, time.Now())
+		return &templateservice.PatientContext{Sex: patient.Gender, Age: &age}, nil
+	}
+
 	return Services{
 		Auth:      auth,
 		Users:     userservice.NewUserService(repos.Users, sharedCtx.UserIDFromCtx, redisClient),
 		Tenants:   tenants,
-		Patients:  patientservice.NewPatientService(repos.Patients, redisClient),
+		Patients:  patients,
 		Bookings:  bookings,
 		Messaging: messagingservice.NewMessagingService(repos.Messaging, redisClient, messagingservice.NewEncryptor(cfg.MessageEncryptionKey)),
 		Payments:  payments,
 		Templates: templates,
 	}
+}
+
+func ageInYears(birth, now time.Time) int {
+	years := now.Year() - birth.Year()
+	if now.Month() < birth.Month() || (now.Month() == birth.Month() && now.Day() < birth.Day()) {
+		years--
+	}
+	if years < 0 {
+		return 0
+	}
+	return years
 }
 
 // connectInviteFlow wires the two directions of the staff-invite handshake

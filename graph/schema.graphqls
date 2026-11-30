@@ -126,6 +126,7 @@ type Branch {
   timezone: String!
   phone: String
   isActive: Boolean!
+  measurementSystem: String!
 }
 
 type TenantRole {
@@ -218,6 +219,7 @@ input BranchInput {
   timezone: String!
   phone: String
   isActive: Boolean!
+  measurementSystem: String
 }
 
 # ---------- Patient domain ----------
@@ -844,8 +846,11 @@ type FormTemplate {
   branchId: ID!
   title: String!
   type: String!
+  appointmentTypeId: ID
+  disciplineId: ID
   status: String!
   version: Int!
+  versionId: ID!
   schema: String!
   updatedAt: String!
 }
@@ -860,9 +865,33 @@ type FormSubmission {
   createdAt: String!
 }
 
+type AppointmentFormSubmission {
+  id: ID!
+  templateId: ID!
+  templateTitle: String!
+  templateVersion: Int!
+  templateVersionId: ID!
+  schema: String!
+  values: String!
+  createdAt: String!
+}
+
+type FormSubmissionUpgrade {
+  status: String!
+  message: String
+  submission: AppointmentFormSubmission
+  version: Int!
+  schema: String!
+  values: String!
+  missingKeys: [String!]!
+  removedKeys: [String!]!
+}
+
 input FormTemplateInput {
   title: String!
   type: String!
+  appointmentTypeId: ID
+  disciplineId: ID
   schema: String!
 }
 
@@ -882,6 +911,13 @@ input SubmitFormTemplateInput {
   values: String!
   contextType: String
   contextId: ID
+  # Optional published version to keep answering; defaults to the latest.
+  templateVersionId: ID
+}
+
+input UpgradeFormSubmissionInput {
+  id: ID!
+  values: String
 }
 
 # ---------- Merged root operations ----------
@@ -901,6 +937,8 @@ type Query {
   formTemplates: [FormTemplate!]!
   formTemplate(id: ID!): FormTemplate
   publishedFormTemplate(id: ID!): FormTemplate
+  publishedFormTemplates: [FormTemplate!]!
+  appointmentFormSubmissions(appointmentId: ID!): [AppointmentFormSubmission!]!
   myAssignments: [TenantUserAssignment!]!
   assignmentsByUser(userId: ID!): [TenantUserAssignment!]!
   invitesByBranch(branchId: ID!): [TenantInvite!]!
@@ -954,6 +992,7 @@ type Mutation {
   publishFormTemplate(id: ID!): FormTemplate!
   archiveFormTemplate(id: ID!): Boolean!
   submitFormTemplate(input: SubmitFormTemplateInput!): FormSubmission!
+  upgradeFormSubmission(input: UpgradeFormSubmissionInput!): FormSubmissionUpgrade!
   createUser(input: CreateUserInput!): User!
   updateUser(id: ID!, input: UpdateUserInput!): User!
   upsertProfile(input: UserProfileInput!): UserProfile!

@@ -23,10 +23,11 @@ type AddressInput struct {
 }
 
 type BranchInput struct {
-	Name     string  `json:"name"`
-	Timezone string  `json:"timezone"`
-	Phone    *string `json:"phone,omitempty"`
-	IsActive bool    `json:"isActive"`
+	Name              string  `json:"name"`
+	Timezone          string  `json:"timezone"`
+	Phone             *string `json:"phone,omitempty"`
+	IsActive          bool    `json:"isActive"`
+	MeasurementSystem *string `json:"measurementSystem,omitempty"`
 }
 
 type CreateTenantRoleInput struct {

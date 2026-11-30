@@ -35,15 +35,18 @@ type fakeRepo struct {
 	byToken  *model.TenantInvite
 	created  *db.BunTenantInvite
 
-	tenants       []*db.BunTenant
-	tenantBySlug  *db.BunTenant
-	tenantByID    *db.BunTenant
-	createdTenant *db.BunTenant
-	createdBranch *db.BunBranch
-	branches      []*db.BunBranch
-	createdPerms  []*db.BunTenantPermission
-	permsByRole   map[string][]*db.BunTenantPermission
-	byUserTenant  []*model.TenantUserAssignment
+	tenants            []*db.BunTenant
+	tenantBySlug       *db.BunTenant
+	tenantByID         *db.BunTenant
+	createdTenant      *db.BunTenant
+	createdBranch      *db.BunBranch
+	branches           []*db.BunBranch
+	createdPerms       []*db.BunTenantPermission
+	permsByRole        map[string][]*db.BunTenantPermission
+	permissionsByRoles map[string][]*db.BunTenantPermission
+	permissionRoleIDs  []string
+	byUserTenant       []*model.TenantUserAssignment
+	userAssignments    []*model.TenantUserAssignment
 
 	tokens    map[string]string
 	setTokens [][2]string
@@ -181,6 +184,10 @@ func (f *fakeRepo) FindPermissionByID(ctx context.Context, id string) (*db.BunTe
 func (f *fakeRepo) FindPermissionsByRole(ctx context.Context, roleID string) ([]*db.BunTenantPermission, error) {
 	return f.permsByRole[roleID], nil
 }
+func (f *fakeRepo) FindPermissionsByRoles(ctx context.Context, roleIDs []string) (map[string][]*db.BunTenantPermission, error) {
+	f.permissionRoleIDs = append([]string(nil), roleIDs...)
+	return f.permissionsByRoles, nil
+}
 func (f *fakeRepo) ListPermissions(ctx context.Context, branchID string) ([]*db.BunTenantPermission, error) {
 	if f.listPerms != nil {
 		return f.listPerms(branchID)
@@ -217,7 +224,7 @@ func (f *fakeRepo) CreatePermission(ctx context.Context, perm *db.BunTenantPermi
 	return nil
 }
 func (f *fakeRepo) FindAssignmentsByUser(ctx context.Context, userID string) ([]*model.TenantUserAssignment, error) {
-	return nil, nil
+	return f.userAssignments, nil
 }
 func (f *fakeRepo) FindAssignmentsByUserAndTenant(ctx context.Context, userID, tenantID string) ([]*model.TenantUserAssignment, error) {
 	return f.byUserTenant, nil
@@ -725,5 +732,48 @@ func TestListPassthroughs(t *testing.T) {
 	}
 	if _, err := svc.InviteByToken(context.Background(), "tok"); err != nil {
 		t.Fatalf("InviteByToken: %v", err)
+	}
+}
+
+func TestGetRolesByBranchLoadsPermissionsInOneBatch(t *testing.T) {
+	permission := &db.BunTenantPermission{ID: "p1", Resource: "patients", Action: "access"}
+	repo := &fakeRepo{
+		permissionsByRoles: map[string][]*db.BunTenantPermission{"r1": {permission}},
+	}
+	svc, _, _ := newSvc(repo)
+
+	roles, err := svc.GetRolesByBranch(context.Background(), "b1")
+	if err != nil {
+		t.Fatalf("GetRolesByBranch: %v", err)
+	}
+	if len(repo.permissionRoleIDs) != 1 || repo.permissionRoleIDs[0] != "r1" {
+		t.Fatalf("expected one batched role permission lookup, got %v", repo.permissionRoleIDs)
+	}
+	if len(roles) != 1 || len(roles[0].Permissions) != 1 || roles[0].Permissions[0].ID != permission.ID {
+		t.Fatalf("role permissions not attached: %+v", roles)
+	}
+}
+
+func TestGetAssignmentsByUserWithPermissionsLoadsUniqueRoles(t *testing.T) {
+	repo := &fakeRepo{
+		userAssignments: []*model.TenantUserAssignment{
+			testAssignment(),
+			testAssignment(),
+		},
+		permissionsByRoles: map[string][]*db.BunTenantPermission{"r1": {{ID: "p1"}}},
+	}
+	svc, _, _ := newSvc(repo)
+
+	assignments, err := svc.GetAssignmentsByUserWithPermissions(context.Background(), "u1")
+	if err != nil {
+		t.Fatalf("GetAssignmentsByUserWithPermissions: %v", err)
+	}
+	if len(repo.permissionRoleIDs) != 1 || repo.permissionRoleIDs[0] != "r1" {
+		t.Fatalf("expected duplicate role IDs to be deduplicated, got %v", repo.permissionRoleIDs)
+	}
+	for _, assignment := range assignments {
+		if len(assignment.Role.Permissions) != 1 || assignment.Role.Permissions[0].ID != "p1" {
+			t.Fatalf("role permissions not attached: %+v", assignment.Role)
+		}
 	}
 }

@@ -48,6 +48,10 @@ models:
     model: github.com/clinicmanager/services/template/model.FormTemplate
   FormSubmission:
     model: github.com/clinicmanager/services/template/model.FormSubmission
+  AppointmentFormSubmission:
+    model: github.com/clinicmanager/services/template/model.FormSubmissionView
+  FormSubmissionUpgrade:
+    model: github.com/clinicmanager/services/template/model.FormSubmissionUpgrade
   AppointmentType:
     model: github.com/clinicmanager/services/booking/db.BunAppointmentType
   TherapyDiscipline:

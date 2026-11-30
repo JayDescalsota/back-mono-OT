@@ -53,7 +53,6 @@ type ResolverRoot interface {
 	ScheduleException() ScheduleExceptionResolver
 	ScheduleTemplate() ScheduleTemplateResolver
 	SoapNote() SoapNoteResolver
-	TenantRole() TenantRoleResolver
 }
 
 type DirectiveRoot struct {
@@ -117,6 +116,17 @@ type ComplexityRoot struct {
 		UpdatedBy          func(childComplexity int) int
 	}
 
+	AppointmentFormSubmission struct {
+		CreatedAt         func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Schema            func(childComplexity int) int
+		TemplateID        func(childComplexity int) int
+		TemplateTitle     func(childComplexity int) int
+		TemplateVersion   func(childComplexity int) int
+		TemplateVersionID func(childComplexity int) int
+		Values            func(childComplexity int) int
+	}
+
 	AppointmentGoal struct {
 		AppointmentID func(childComplexity int) int
 		CreatedAt     func(childComplexity int) int
@@ -159,13 +169,14 @@ type ComplexityRoot struct {
 	}
 
 	Branch struct {
-		Address  func(childComplexity int) int
-		ID       func(childComplexity int) int
-		IsActive func(childComplexity int) int
-		Name     func(childComplexity int) int
-		Phone    func(childComplexity int) int
-		TenantID func(childComplexity int) int
-		Timezone func(childComplexity int) int
+		Address           func(childComplexity int) int
+		ID                func(childComplexity int) int
+		IsActive          func(childComplexity int) int
+		MeasurementSystem func(childComplexity int) int
+		Name              func(childComplexity int) int
+		Phone             func(childComplexity int) int
+		TenantID          func(childComplexity int) int
+		Timezone          func(childComplexity int) int
 	}
 
 	BranchHours struct {
@@ -218,15 +229,29 @@ type ComplexityRoot struct {
 		Values            func(childComplexity int) int
 	}
 
+	FormSubmissionUpgrade struct {
+		Message     func(childComplexity int) int
+		MissingKeys func(childComplexity int) int
+		RemovedKeys func(childComplexity int) int
+		Schema      func(childComplexity int) int
+		Status      func(childComplexity int) int
+		Submission  func(childComplexity int) int
+		Values      func(childComplexity int) int
+		Version     func(childComplexity int) int
+	}
+
 	FormTemplate struct {
-		BranchID  func(childComplexity int) int
-		ID        func(childComplexity int) int
-		Schema    func(childComplexity int) int
-		Status    func(childComplexity int) int
-		Title     func(childComplexity int) int
-		Type      func(childComplexity int) int
-		UpdatedAt func(childComplexity int) int
-		Version   func(childComplexity int) int
+		AppointmentTypeID func(childComplexity int) int
+		BranchID          func(childComplexity int) int
+		DisciplineID      func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Schema            func(childComplexity int) int
+		Status            func(childComplexity int) int
+		Title             func(childComplexity int) int
+		Type              func(childComplexity int) int
+		UpdatedAt         func(childComplexity int) int
+		Version           func(childComplexity int) int
+		VersionID         func(childComplexity int) int
 	}
 
 	Goal struct {
@@ -389,6 +414,7 @@ type ComplexityRoot struct {
 		UpdateTenantAddress            func(childComplexity int, id string, input model.AddressInput) int
 		UpdateThread                   func(childComplexity int, id string, input model.ThreadUpdateInput) int
 		UpdateUser                     func(childComplexity int, id string, input model.UpdateUserInput) int
+		UpgradeFormSubmission          func(childComplexity int, input model.UpgradeFormSubmissionInput) int
 		UpsertProfile                  func(childComplexity int, input model.UserProfileInput) int
 		UpsertSoapNote                 func(childComplexity int, appointmentID string, input model.SoapNoteInput) int
 	}
@@ -515,6 +541,7 @@ type ComplexityRoot struct {
 		Address                          func(childComplexity int, id string) int
 		AppRoles                         func(childComplexity int) int
 		Appointment                      func(childComplexity int, id string) int
+		AppointmentFormSubmissions       func(childComplexity int, appointmentID string) int
 		AppointmentSlot                  func(childComplexity int, id string) int
 		AppointmentSlots                 func(childComplexity int, filter model.AppointmentSlotsFilter) int
 		AppointmentTypes                 func(childComplexity int) int
@@ -555,6 +582,7 @@ type ComplexityRoot struct {
 		PractitionerSpecialHours         func(childComplexity int, practitionerID string) int
 		PractitionerSpecialHoursByBranch func(childComplexity int, branchID string) int
 		PublishedFormTemplate            func(childComplexity int, id string) int
+		PublishedFormTemplates           func(childComplexity int) int
 		ScheduleException                func(childComplexity int, id string) int
 		ScheduleExceptions               func(childComplexity int, branchID *string, practitionerID *string) int
 		ScheduleTemplate                 func(childComplexity int, id string) int
@@ -814,6 +842,7 @@ type MutationResolver interface {
 	PublishFormTemplate(ctx context.Context, id string) (*model1.FormTemplate, error)
 	ArchiveFormTemplate(ctx context.Context, id string) (bool, error)
 	SubmitFormTemplate(ctx context.Context, input model.SubmitFormTemplateInput) (*model1.FormSubmission, error)
+	UpgradeFormSubmission(ctx context.Context, input model.UpgradeFormSubmissionInput) (*model1.FormSubmissionUpgrade, error)
 	CreateUser(ctx context.Context, input model.CreateUserInput) (*model.User, error)
 	UpdateUser(ctx context.Context, id string, input model.UpdateUserInput) (*model.User, error)
 	UpsertProfile(ctx context.Context, input model.UserProfileInput) (*model.UserProfile, error)
@@ -957,6 +986,8 @@ type QueryResolver interface {
 	FormTemplates(ctx context.Context) ([]*model1.FormTemplate, error)
 	FormTemplate(ctx context.Context, id string) (*model1.FormTemplate, error)
 	PublishedFormTemplate(ctx context.Context, id string) (*model1.FormTemplate, error)
+	PublishedFormTemplates(ctx context.Context) ([]*model1.FormTemplate, error)
+	AppointmentFormSubmissions(ctx context.Context, appointmentID string) ([]*model1.FormSubmissionView, error)
 	MyAssignments(ctx context.Context) ([]*model.TenantUserAssignment, error)
 	AssignmentsByUser(ctx context.Context, userID string) ([]*model.TenantUserAssignment, error)
 	InvitesByBranch(ctx context.Context, branchID string) ([]*model.TenantInvite, error)
@@ -1030,9 +1061,6 @@ type ScheduleTemplateResolver interface {
 type SoapNoteResolver interface {
 	CreatedAt(ctx context.Context, obj *db.BunSoapNote) (string, error)
 	UpdatedAt(ctx context.Context, obj *db.BunSoapNote) (*string, error)
-}
-type TenantRoleResolver interface {
-	Permissions(ctx context.Context, obj *db2.BunTenantRole) ([]*db2.BunTenantPermission, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -1327,6 +1355,55 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Appointment.UpdatedBy(childComplexity), true
 
+	case "AppointmentFormSubmission.createdAt":
+		if e.ComplexityRoot.AppointmentFormSubmission.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentFormSubmission.CreatedAt(childComplexity), true
+	case "AppointmentFormSubmission.id":
+		if e.ComplexityRoot.AppointmentFormSubmission.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentFormSubmission.ID(childComplexity), true
+	case "AppointmentFormSubmission.schema":
+		if e.ComplexityRoot.AppointmentFormSubmission.Schema == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentFormSubmission.Schema(childComplexity), true
+	case "AppointmentFormSubmission.templateId":
+		if e.ComplexityRoot.AppointmentFormSubmission.TemplateID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentFormSubmission.TemplateID(childComplexity), true
+	case "AppointmentFormSubmission.templateTitle":
+		if e.ComplexityRoot.AppointmentFormSubmission.TemplateTitle == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentFormSubmission.TemplateTitle(childComplexity), true
+	case "AppointmentFormSubmission.templateVersion":
+		if e.ComplexityRoot.AppointmentFormSubmission.TemplateVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentFormSubmission.TemplateVersion(childComplexity), true
+	case "AppointmentFormSubmission.templateVersionId":
+		if e.ComplexityRoot.AppointmentFormSubmission.TemplateVersionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentFormSubmission.TemplateVersionID(childComplexity), true
+	case "AppointmentFormSubmission.values":
+		if e.ComplexityRoot.AppointmentFormSubmission.Values == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentFormSubmission.Values(childComplexity), true
+
 	case "AppointmentGoal.appointment_id":
 		if e.ComplexityRoot.AppointmentGoal.AppointmentID == nil {
 			break
@@ -1540,6 +1617,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Branch.IsActive(childComplexity), true
+	case "Branch.measurementSystem":
+		if e.ComplexityRoot.Branch.MeasurementSystem == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.MeasurementSystem(childComplexity), true
 	case "Branch.name":
 		if e.ComplexityRoot.Branch.Name == nil {
 			break
@@ -1780,12 +1863,73 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.FormSubmission.Values(childComplexity), true
 
+	case "FormSubmissionUpgrade.message":
+		if e.ComplexityRoot.FormSubmissionUpgrade.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormSubmissionUpgrade.Message(childComplexity), true
+	case "FormSubmissionUpgrade.missingKeys":
+		if e.ComplexityRoot.FormSubmissionUpgrade.MissingKeys == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormSubmissionUpgrade.MissingKeys(childComplexity), true
+	case "FormSubmissionUpgrade.removedKeys":
+		if e.ComplexityRoot.FormSubmissionUpgrade.RemovedKeys == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormSubmissionUpgrade.RemovedKeys(childComplexity), true
+	case "FormSubmissionUpgrade.schema":
+		if e.ComplexityRoot.FormSubmissionUpgrade.Schema == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormSubmissionUpgrade.Schema(childComplexity), true
+	case "FormSubmissionUpgrade.status":
+		if e.ComplexityRoot.FormSubmissionUpgrade.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormSubmissionUpgrade.Status(childComplexity), true
+	case "FormSubmissionUpgrade.submission":
+		if e.ComplexityRoot.FormSubmissionUpgrade.Submission == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormSubmissionUpgrade.Submission(childComplexity), true
+	case "FormSubmissionUpgrade.values":
+		if e.ComplexityRoot.FormSubmissionUpgrade.Values == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormSubmissionUpgrade.Values(childComplexity), true
+	case "FormSubmissionUpgrade.version":
+		if e.ComplexityRoot.FormSubmissionUpgrade.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormSubmissionUpgrade.Version(childComplexity), true
+
+	case "FormTemplate.appointmentTypeId":
+		if e.ComplexityRoot.FormTemplate.AppointmentTypeID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormTemplate.AppointmentTypeID(childComplexity), true
 	case "FormTemplate.branchId":
 		if e.ComplexityRoot.FormTemplate.BranchID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.FormTemplate.BranchID(childComplexity), true
+	case "FormTemplate.disciplineId":
+		if e.ComplexityRoot.FormTemplate.DisciplineID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormTemplate.DisciplineID(childComplexity), true
 	case "FormTemplate.id":
 		if e.ComplexityRoot.FormTemplate.ID == nil {
 			break
@@ -1828,6 +1972,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FormTemplate.Version(childComplexity), true
+	case "FormTemplate.versionId":
+		if e.ComplexityRoot.FormTemplate.VersionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FormTemplate.VersionID(childComplexity), true
 
 	case "Goal.goal":
 		if e.ComplexityRoot.Goal.Goal == nil {
@@ -3146,6 +3296,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateUser(childComplexity, args["id"].(string), args["input"].(model.UpdateUserInput)), true
+	case "Mutation.upgradeFormSubmission":
+		if e.ComplexityRoot.Mutation.UpgradeFormSubmission == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_upgradeFormSubmission_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpgradeFormSubmission(childComplexity, args["input"].(model.UpgradeFormSubmissionInput)), true
 	case "Mutation.upsertProfile":
 		if e.ComplexityRoot.Mutation.UpsertProfile == nil {
 			break
@@ -3735,6 +3896,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Appointment(childComplexity, args["id"].(string)), true
+	case "Query.appointmentFormSubmissions":
+		if e.ComplexityRoot.Query.AppointmentFormSubmissions == nil {
+			break
+		}
+
+		args, err := ec.field_Query_appointmentFormSubmissions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AppointmentFormSubmissions(childComplexity, args["appointmentId"].(string)), true
 	case "Query.appointmentSlot":
 		if e.ComplexityRoot.Query.AppointmentSlot == nil {
 			break
@@ -4136,6 +4308,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.PublishedFormTemplate(childComplexity, args["id"].(string)), true
+	case "Query.publishedFormTemplates":
+		if e.ComplexityRoot.Query.PublishedFormTemplates == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.PublishedFormTemplates(childComplexity), true
 	case "Query.scheduleException":
 		if e.ComplexityRoot.Query.ScheduleException == nil {
 			break
@@ -5091,6 +5269,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputThreadUpdateInput,
 		ec.unmarshalInputUpdateAssignmentInput,
 		ec.unmarshalInputUpdateUserInput,
+		ec.unmarshalInputUpgradeFormSubmissionInput,
 		ec.unmarshalInputUserProfileInput,
 	)
 	first := true
@@ -5295,6 +5474,7 @@ type Branch {
   timezone: String!
   phone: String
   isActive: Boolean!
+  measurementSystem: String!
 }
 
 type TenantRole {
@@ -5387,6 +5567,7 @@ input BranchInput {
   timezone: String!
   phone: String
   isActive: Boolean!
+  measurementSystem: String
 }
 
 # ---------- Patient domain ----------
@@ -6013,8 +6194,11 @@ type FormTemplate {
   branchId: ID!
   title: String!
   type: String!
+  appointmentTypeId: ID
+  disciplineId: ID
   status: String!
   version: Int!
+  versionId: ID!
   schema: String!
   updatedAt: String!
 }
@@ -6029,9 +6213,33 @@ type FormSubmission {
   createdAt: String!
 }
 
+type AppointmentFormSubmission {
+  id: ID!
+  templateId: ID!
+  templateTitle: String!
+  templateVersion: Int!
+  templateVersionId: ID!
+  schema: String!
+  values: String!
+  createdAt: String!
+}
+
+type FormSubmissionUpgrade {
+  status: String!
+  message: String
+  submission: AppointmentFormSubmission
+  version: Int!
+  schema: String!
+  values: String!
+  missingKeys: [String!]!
+  removedKeys: [String!]!
+}
+
 input FormTemplateInput {
   title: String!
   type: String!
+  appointmentTypeId: ID
+  disciplineId: ID
   schema: String!
 }
 
@@ -6051,6 +6259,13 @@ input SubmitFormTemplateInput {
   values: String!
   contextType: String
   contextId: ID
+  # Optional published version to keep answering; defaults to the latest.
+  templateVersionId: ID
+}
+
+input UpgradeFormSubmissionInput {
+  id: ID!
+  values: String
 }
 
 # ---------- Merged root operations ----------
@@ -6070,6 +6285,8 @@ type Query {
   formTemplates: [FormTemplate!]!
   formTemplate(id: ID!): FormTemplate
   publishedFormTemplate(id: ID!): FormTemplate
+  publishedFormTemplates: [FormTemplate!]!
+  appointmentFormSubmissions(appointmentId: ID!): [AppointmentFormSubmission!]!
   myAssignments: [TenantUserAssignment!]!
   assignmentsByUser(userId: ID!): [TenantUserAssignment!]!
   invitesByBranch(branchId: ID!): [TenantInvite!]!
@@ -6123,6 +6340,7 @@ type Mutation {
   publishFormTemplate(id: ID!): FormTemplate!
   archiveFormTemplate(id: ID!): Boolean!
   submitFormTemplate(input: SubmitFormTemplateInput!): FormSubmission!
+  upgradeFormSubmission(input: UpgradeFormSubmissionInput!): FormSubmissionUpgrade!
   createUser(input: CreateUserInput!): User!
   updateUser(id: ID!, input: UpdateUserInput!): User!
   upsertProfile(input: UserProfileInput!): UserProfile!
@@ -6337,6 +6555,28 @@ func (ec *executionContext) childFields_Appointment(ctx context.Context, field g
 	return nil, fmt.Errorf("no field named %q was found under type Appointment", field.Name)
 }
 
+func (ec *executionContext) childFields_AppointmentFormSubmission(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_AppointmentFormSubmission_id(ctx, field)
+	case "templateId":
+		return ec.fieldContext_AppointmentFormSubmission_templateId(ctx, field)
+	case "templateTitle":
+		return ec.fieldContext_AppointmentFormSubmission_templateTitle(ctx, field)
+	case "templateVersion":
+		return ec.fieldContext_AppointmentFormSubmission_templateVersion(ctx, field)
+	case "templateVersionId":
+		return ec.fieldContext_AppointmentFormSubmission_templateVersionId(ctx, field)
+	case "schema":
+		return ec.fieldContext_AppointmentFormSubmission_schema(ctx, field)
+	case "values":
+		return ec.fieldContext_AppointmentFormSubmission_values(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_AppointmentFormSubmission_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AppointmentFormSubmission", field.Name)
+}
+
 func (ec *executionContext) childFields_AppointmentGoal(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -6435,6 +6675,8 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 		return ec.fieldContext_Branch_phone(ctx, field)
 	case "isActive":
 		return ec.fieldContext_Branch_isActive(ctx, field)
+	case "measurementSystem":
+		return ec.fieldContext_Branch_measurementSystem(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Branch", field.Name)
 }
@@ -6539,6 +6781,28 @@ func (ec *executionContext) childFields_FormSubmission(ctx context.Context, fiel
 	return nil, fmt.Errorf("no field named %q was found under type FormSubmission", field.Name)
 }
 
+func (ec *executionContext) childFields_FormSubmissionUpgrade(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "status":
+		return ec.fieldContext_FormSubmissionUpgrade_status(ctx, field)
+	case "message":
+		return ec.fieldContext_FormSubmissionUpgrade_message(ctx, field)
+	case "submission":
+		return ec.fieldContext_FormSubmissionUpgrade_submission(ctx, field)
+	case "version":
+		return ec.fieldContext_FormSubmissionUpgrade_version(ctx, field)
+	case "schema":
+		return ec.fieldContext_FormSubmissionUpgrade_schema(ctx, field)
+	case "values":
+		return ec.fieldContext_FormSubmissionUpgrade_values(ctx, field)
+	case "missingKeys":
+		return ec.fieldContext_FormSubmissionUpgrade_missingKeys(ctx, field)
+	case "removedKeys":
+		return ec.fieldContext_FormSubmissionUpgrade_removedKeys(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type FormSubmissionUpgrade", field.Name)
+}
+
 func (ec *executionContext) childFields_FormTemplate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -6549,10 +6813,16 @@ func (ec *executionContext) childFields_FormTemplate(ctx context.Context, field 
 		return ec.fieldContext_FormTemplate_title(ctx, field)
 	case "type":
 		return ec.fieldContext_FormTemplate_type(ctx, field)
+	case "appointmentTypeId":
+		return ec.fieldContext_FormTemplate_appointmentTypeId(ctx, field)
+	case "disciplineId":
+		return ec.fieldContext_FormTemplate_disciplineId(ctx, field)
 	case "status":
 		return ec.fieldContext_FormTemplate_status(ctx, field)
 	case "version":
 		return ec.fieldContext_FormTemplate_version(ctx, field)
+	case "versionId":
+		return ec.fieldContext_FormTemplate_versionId(ctx, field)
 	case "schema":
 		return ec.fieldContext_FormTemplate_schema(ctx, field)
 	case "updatedAt":
@@ -9045,6 +9315,20 @@ func (ec *executionContext) field_Mutation_updateUser_args(ctx context.Context, 
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_upgradeFormSubmission_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.UpgradeFormSubmissionInput, error) {
+			return ec.unmarshalNUpgradeFormSubmissionInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐUpgradeFormSubmissionInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_upsertProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -9106,6 +9390,20 @@ func (ec *executionContext) field_Query_address_args(ctx context.Context, rawArg
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_appointmentFormSubmissions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "appointmentId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["appointmentId"] = arg0
 	return args, nil
 }
 
@@ -11014,6 +11312,190 @@ func (ec *executionContext) fieldContext_Appointment_soap(_ context.Context, fie
 	return fc, nil
 }
 
+func (ec *executionContext) _AppointmentFormSubmission_id(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentFormSubmission_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentFormSubmission_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentFormSubmission", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _AppointmentFormSubmission_templateId(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentFormSubmission_templateId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TemplateID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentFormSubmission_templateId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentFormSubmission", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _AppointmentFormSubmission_templateTitle(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentFormSubmission_templateTitle(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TemplateTitle, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentFormSubmission_templateTitle(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentFormSubmission", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AppointmentFormSubmission_templateVersion(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentFormSubmission_templateVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TemplateVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentFormSubmission_templateVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentFormSubmission", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _AppointmentFormSubmission_templateVersionId(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentFormSubmission_templateVersionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TemplateVersionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentFormSubmission_templateVersionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentFormSubmission", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _AppointmentFormSubmission_schema(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentFormSubmission_schema(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Schema, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentFormSubmission_schema(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentFormSubmission", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AppointmentFormSubmission_values(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentFormSubmission_values(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Values, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentFormSubmission_values(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentFormSubmission", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AppointmentFormSubmission_createdAt(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionView) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentFormSubmission_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentFormSubmission_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentFormSubmission", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _AppointmentGoal_id(ctx context.Context, field graphql.CollectedField, obj *db.BunAppointmentGoal) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -11947,6 +12429,29 @@ func (ec *executionContext) fieldContext_Branch_isActive(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Branch", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
+func (ec *executionContext) _Branch_measurementSystem(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_measurementSystem(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MeasurementSystem, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_measurementSystem(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Branch", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _BranchHours_id(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchHours) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12752,6 +13257,199 @@ func (ec *executionContext) fieldContext_FormSubmission_createdAt(_ context.Cont
 	return graphql.NewScalarFieldContext("FormSubmission", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _FormSubmissionUpgrade_status(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionUpgrade) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormSubmissionUpgrade_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_FormSubmissionUpgrade_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormSubmissionUpgrade", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _FormSubmissionUpgrade_message(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionUpgrade) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormSubmissionUpgrade_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_FormSubmissionUpgrade_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormSubmissionUpgrade", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _FormSubmissionUpgrade_submission(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionUpgrade) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormSubmissionUpgrade_submission(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Submission, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model1.FormSubmissionView) graphql.Marshaler {
+			return ec.marshalOAppointmentFormSubmission2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionView(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_FormSubmissionUpgrade_submission(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FormSubmissionUpgrade",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AppointmentFormSubmission(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FormSubmissionUpgrade_version(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionUpgrade) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormSubmissionUpgrade_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_FormSubmissionUpgrade_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormSubmissionUpgrade", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _FormSubmissionUpgrade_schema(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionUpgrade) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormSubmissionUpgrade_schema(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Schema, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_FormSubmissionUpgrade_schema(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormSubmissionUpgrade", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _FormSubmissionUpgrade_values(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionUpgrade) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormSubmissionUpgrade_values(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Values, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_FormSubmissionUpgrade_values(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormSubmissionUpgrade", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _FormSubmissionUpgrade_missingKeys(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionUpgrade) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormSubmissionUpgrade_missingKeys(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MissingKeys, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_FormSubmissionUpgrade_missingKeys(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormSubmissionUpgrade", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _FormSubmissionUpgrade_removedKeys(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmissionUpgrade) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormSubmissionUpgrade_removedKeys(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RemovedKeys, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_FormSubmissionUpgrade_removedKeys(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormSubmissionUpgrade", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _FormTemplate_id(ctx context.Context, field graphql.CollectedField, obj *model1.FormTemplate) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12844,6 +13542,52 @@ func (ec *executionContext) fieldContext_FormTemplate_type(_ context.Context, fi
 	return graphql.NewScalarFieldContext("FormTemplate", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _FormTemplate_appointmentTypeId(ctx context.Context, field graphql.CollectedField, obj *model1.FormTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormTemplate_appointmentTypeId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AppointmentTypeID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_FormTemplate_appointmentTypeId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormTemplate", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _FormTemplate_disciplineId(ctx context.Context, field graphql.CollectedField, obj *model1.FormTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormTemplate_disciplineId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DisciplineID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_FormTemplate_disciplineId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormTemplate", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
 func (ec *executionContext) _FormTemplate_status(ctx context.Context, field graphql.CollectedField, obj *model1.FormTemplate) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12888,6 +13632,29 @@ func (ec *executionContext) _FormTemplate_version(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_FormTemplate_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("FormTemplate", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _FormTemplate_versionId(ctx context.Context, field graphql.CollectedField, obj *model1.FormTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_FormTemplate_versionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.VersionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_FormTemplate_versionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("FormTemplate", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
 func (ec *executionContext) _FormTemplate_schema(ctx context.Context, field graphql.CollectedField, obj *model1.FormTemplate) (ret graphql.Marshaler) {
@@ -14290,6 +15057,50 @@ func (ec *executionContext) fieldContext_Mutation_submitFormTemplate(ctx context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_submitFormTemplate_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_upgradeFormSubmission(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_upgradeFormSubmission(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpgradeFormSubmission(ctx, fc.Args["input"].(model.UpgradeFormSubmissionInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model1.FormSubmissionUpgrade) graphql.Marshaler {
+			return ec.marshalNFormSubmissionUpgrade2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionUpgrade(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_upgradeFormSubmission(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_FormSubmissionUpgrade(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_upgradeFormSubmission_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -20946,6 +21757,82 @@ func (ec *executionContext) fieldContext_Query_publishedFormTemplate(ctx context
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_publishedFormTemplates(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_publishedFormTemplates(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().PublishedFormTemplates(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model1.FormTemplate) graphql.Marshaler {
+			return ec.marshalNFormTemplate2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormTemplateᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_publishedFormTemplates(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_FormTemplate(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_appointmentFormSubmissions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_appointmentFormSubmissions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().AppointmentFormSubmissions(ctx, fc.Args["appointmentId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model1.FormSubmissionView) graphql.Marshaler {
+			return ec.marshalNAppointmentFormSubmission2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionViewᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_appointmentFormSubmissions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AppointmentFormSubmission(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_appointmentFormSubmissions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_myAssignments(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -24323,7 +25210,7 @@ func (ec *executionContext) _TenantRole_permissions(ctx context.Context, field g
 			return ec.fieldContext_TenantRole_permissions(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.TenantRole().Permissions(ctx, obj)
+			return obj.Permissions, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*db2.BunTenantPermission) graphql.Marshaler {
@@ -24337,8 +25224,8 @@ func (ec *executionContext) fieldContext_TenantRole_permissions(_ context.Contex
 	fc = &graphql.FieldContext{
 		Object:     "TenantRole",
 		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
+		IsMethod:   false,
+		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_TenantPermission(ctx, field)
 		},
@@ -27233,7 +28120,7 @@ func (ec *executionContext) unmarshalInputBranchInput(ctx context.Context, obj a
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "timezone", "phone", "isActive"}
+	fieldsInOrder := [...]string{"name", "timezone", "phone", "isActive", "measurementSystem"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -27268,6 +28155,13 @@ func (ec *executionContext) unmarshalInputBranchInput(ctx context.Context, obj a
 				return it, err
 			}
 			it.IsActive = data
+		case "measurementSystem":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("measurementSystem"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MeasurementSystem = data
 		}
 	}
 	return it, nil
@@ -27701,7 +28595,7 @@ func (ec *executionContext) unmarshalInputFormTemplateInput(ctx context.Context,
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "type", "schema"}
+	fieldsInOrder := [...]string{"title", "type", "appointmentTypeId", "disciplineId", "schema"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -27722,6 +28616,20 @@ func (ec *executionContext) unmarshalInputFormTemplateInput(ctx context.Context,
 				return it, err
 			}
 			it.Type = data
+		case "appointmentTypeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("appointmentTypeId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AppointmentTypeID = data
+		case "disciplineId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("disciplineId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DisciplineID = data
 		case "schema":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("schema"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -29039,7 +29947,7 @@ func (ec *executionContext) unmarshalInputSubmitFormTemplateInput(ctx context.Co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"templateId", "values", "contextType", "contextId"}
+	fieldsInOrder := [...]string{"templateId", "values", "contextType", "contextId", "templateVersionId"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -29074,6 +29982,13 @@ func (ec *executionContext) unmarshalInputSubmitFormTemplateInput(ctx context.Co
 				return it, err
 			}
 			it.ContextID = data
+		case "templateVersionId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("templateVersionId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TemplateVersionID = data
 		}
 	}
 	return it, nil
@@ -29259,6 +30174,43 @@ func (ec *executionContext) unmarshalInputUpdateUserInput(ctx context.Context, o
 				return it, err
 			}
 			it.IsActive = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputUpgradeFormSubmissionInput(ctx context.Context, obj any) (model.UpgradeFormSubmissionInput, error) {
+	var it model.UpgradeFormSubmissionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "values"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "values":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("values"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Values = data
 		}
 	}
 	return it, nil
@@ -30134,6 +31086,79 @@ func (ec *executionContext) _Appointment(ctx context.Context, sel ast.SelectionS
 	return out
 }
 
+var appointmentFormSubmissionImplementors = []string{"AppointmentFormSubmission"}
+
+func (ec *executionContext) _AppointmentFormSubmission(ctx context.Context, sel ast.SelectionSet, obj *model1.FormSubmissionView) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, appointmentFormSubmissionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AppointmentFormSubmission")
+		case "id":
+			out.Values[i] = ec._AppointmentFormSubmission_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "templateId":
+			out.Values[i] = ec._AppointmentFormSubmission_templateId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "templateTitle":
+			out.Values[i] = ec._AppointmentFormSubmission_templateTitle(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "templateVersion":
+			out.Values[i] = ec._AppointmentFormSubmission_templateVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "templateVersionId":
+			out.Values[i] = ec._AppointmentFormSubmission_templateVersionId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "schema":
+			out.Values[i] = ec._AppointmentFormSubmission_schema(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "values":
+			out.Values[i] = ec._AppointmentFormSubmission_values(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._AppointmentFormSubmission_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var appointmentGoalImplementors = []string{"AppointmentGoal"}
 
 func (ec *executionContext) _AppointmentGoal(ctx context.Context, sel ast.SelectionSet, obj *db.BunAppointmentGoal) graphql.Marshaler {
@@ -30836,6 +31861,11 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "measurementSystem":
+			out.Values[i] = ec._Branch_measurementSystem(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -31527,6 +32557,79 @@ func (ec *executionContext) _FormSubmission(ctx context.Context, sel ast.Selecti
 	return out
 }
 
+var formSubmissionUpgradeImplementors = []string{"FormSubmissionUpgrade"}
+
+func (ec *executionContext) _FormSubmissionUpgrade(ctx context.Context, sel ast.SelectionSet, obj *model1.FormSubmissionUpgrade) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, formSubmissionUpgradeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("FormSubmissionUpgrade")
+		case "status":
+			out.Values[i] = ec._FormSubmissionUpgrade_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._FormSubmissionUpgrade_message(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "submission":
+			out.Values[i] = ec._FormSubmissionUpgrade_submission(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._FormSubmissionUpgrade_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "schema":
+			out.Values[i] = ec._FormSubmissionUpgrade_schema(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "values":
+			out.Values[i] = ec._FormSubmissionUpgrade_values(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "missingKeys":
+			out.Values[i] = ec._FormSubmissionUpgrade_missingKeys(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "removedKeys":
+			out.Values[i] = ec._FormSubmissionUpgrade_removedKeys(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var formTemplateImplementors = []string{"FormTemplate"}
 
 func (ec *executionContext) _FormTemplate(ctx context.Context, sel ast.SelectionSet, obj *model1.FormTemplate) graphql.Marshaler {
@@ -31559,6 +32662,16 @@ func (ec *executionContext) _FormTemplate(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "appointmentTypeId":
+			out.Values[i] = ec._FormTemplate_appointmentTypeId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "disciplineId":
+			out.Values[i] = ec._FormTemplate_disciplineId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "status":
 			out.Values[i] = ec._FormTemplate_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -31566,6 +32679,11 @@ func (ec *executionContext) _FormTemplate(ctx context.Context, sel ast.Selection
 			}
 		case "version":
 			out.Values[i] = ec._FormTemplate_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "versionId":
+			out.Values[i] = ec._FormTemplate_versionId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -32419,6 +33537,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "submitFormTemplate":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_submitFormTemplate(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "upgradeFormSubmission":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_upgradeFormSubmission(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -34920,6 +36045,50 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "publishedFormTemplates":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_publishedFormTemplates(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "appointmentFormSubmissions":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_appointmentFormSubmissions(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "myAssignments":
 			field := field
 
@@ -36979,76 +38148,43 @@ func (ec *executionContext) _TenantRole(ctx context.Context, sel ast.SelectionSe
 		case "id":
 			out.Values[i] = ec._TenantRole_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
+				out.Invalids++
 			}
 		case "name":
 			out.Values[i] = ec._TenantRole_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
+				out.Invalids++
 			}
 		case "description":
 			out.Values[i] = ec._TenantRole_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
+				out.Invalids++
 			}
 		case "isSystemRole":
 			out.Values[i] = ec._TenantRole_isSystemRole(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
+				out.Invalids++
 			}
 		case "isActive":
 			out.Values[i] = ec._TenantRole_isActive(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
+				out.Invalids++
 			}
 		case "tenantId":
 			out.Values[i] = ec._TenantRole_tenantId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
+				out.Invalids++
 			}
 		case "branchId":
 			out.Values[i] = ec._TenantRole_branchId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
+				out.Invalids++
 			}
 		case "permissions":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._TenantRole_permissions(ctx, field, obj)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
+			out.Values[i] = ec._TenantRole_permissions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
 			}
-
-			if field.IsDeferred() {
-				deferredFieldSet.AddField(field)
-				fieldIndex := len(deferredFieldSet.Values) - 1
-				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
-					return innerFunc(ctx, deferredFieldSet)
-				})
-
-				for _, deferrable := range field.Deferrables {
-					view, ok := deferLabelToView[deferrable.Label]
-					if !ok {
-						view = deferredFieldSet.NewView()
-						deferLabelToView[deferrable.Label] = view
-					}
-					view.AddIndices(fieldIndex)
-				}
-
-				// don't run the out.Concurrently() call below
-				out.Values[i] = graphql.Null
-				continue
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -38034,6 +39170,32 @@ func (ec *executionContext) marshalNAppointment2ᚖgithubᚗcomᚋclinicmanager�
 	return ec._Appointment(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNAppointmentFormSubmission2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionViewᚄ(ctx context.Context, sel ast.SelectionSet, v []*model1.FormSubmissionView) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAppointmentFormSubmission2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionView(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAppointmentFormSubmission2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionView(ctx context.Context, sel ast.SelectionSet, v *model1.FormSubmissionView) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AppointmentFormSubmission(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNAppointmentGoal2githubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunAppointmentGoal(ctx context.Context, sel ast.SelectionSet, v db.BunAppointmentGoal) graphql.Marshaler {
 	return ec._AppointmentGoal(ctx, sel, &v)
 }
@@ -38387,6 +39549,20 @@ func (ec *executionContext) marshalNFormSubmission2ᚖgithubᚗcomᚋclinicmanag
 		return graphql.Null
 	}
 	return ec._FormSubmission(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNFormSubmissionUpgrade2githubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionUpgrade(ctx context.Context, sel ast.SelectionSet, v model1.FormSubmissionUpgrade) graphql.Marshaler {
+	return ec._FormSubmissionUpgrade(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNFormSubmissionUpgrade2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionUpgrade(ctx context.Context, sel ast.SelectionSet, v *model1.FormSubmissionUpgrade) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._FormSubmissionUpgrade(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNFormTemplate2githubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormTemplate(ctx context.Context, sel ast.SelectionSet, v model1.FormTemplate) graphql.Marshaler {
@@ -39434,6 +40610,11 @@ func (ec *executionContext) unmarshalNUpdateUserInput2githubᚗcomᚋclinicmanag
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNUpgradeFormSubmissionInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐUpgradeFormSubmissionInput(ctx context.Context, v any) (model.UpgradeFormSubmissionInput, error) {
+	res, err := ec.unmarshalInputUpgradeFormSubmissionInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNUser2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐUser(ctx context.Context, sel ast.SelectionSet, v model.User) graphql.Marshaler {
 	return ec._User(ctx, sel, &v)
 }
@@ -39649,6 +40830,13 @@ func (ec *executionContext) marshalOAppointment2ᚖgithubᚗcomᚋclinicmanager�
 		return graphql.Null
 	}
 	return ec._Appointment(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOAppointmentFormSubmission2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmissionView(ctx context.Context, sel ast.SelectionSet, v *model1.FormSubmissionView) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._AppointmentFormSubmission(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOAppointmentSlot2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunAppointmentSlot(ctx context.Context, sel ast.SelectionSet, v *db.BunAppointmentSlot) graphql.Marshaler {

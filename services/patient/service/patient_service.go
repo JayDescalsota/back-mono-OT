@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/clinicmanager/services/patient/db"
@@ -13,6 +15,28 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
+
+// allowedGenders mirrors the patients.gender CHECK constraint.
+var allowedGenders = map[string]bool{
+	"MALE": true, "FEMALE": true, "OTHERS": true, "UNKNOWN": true,
+}
+
+var genderAliases = map[string]string{
+	"M": "MALE", "F": "FEMALE", "O": "OTHERS", "OTHER": "OTHERS", "U": "UNKNOWN",
+}
+
+// normalizeGender accepts common casings ("male", "M") and returns the
+// canonical uppercase value, or an error naming the allowed set.
+func normalizeGender(raw string) (string, error) {
+	v := strings.ToUpper(strings.TrimSpace(raw))
+	if canon, ok := genderAliases[v]; ok {
+		v = canon
+	}
+	if !allowedGenders[v] {
+		return "", fmt.Errorf("gender must be one of MALE, FEMALE, OTHERS, UNKNOWN")
+	}
+	return v, nil
+}
 
 type PatientService struct {
 	PatientRepository *repository.PatientRepository
@@ -84,6 +108,11 @@ func (s *PatientService) CreatePatient(ctx context.Context, input model.PatientI
 
 	tctx := sharedCtx.FromContext(ctx)
 
+	gender, err := normalizeGender(input.Gender)
+	if err != nil {
+		return nil, err
+	}
+
 	patient := &db.BunPatients{
 		ID:          uuid.NewString(),
 		TenantID:    tctx.TenantID,
@@ -91,7 +120,7 @@ func (s *PatientService) CreatePatient(ctx context.Context, input model.PatientI
 		FirstName:   input.FirstName,
 		LastName:    input.LastName,
 		DateOfBirth: dob,
-		Gender:      input.Gender,
+		Gender:      gender,
 		Notes:       input.Notes,
 		Height:      input.Height,
 		Weight:      input.Weight,
@@ -129,7 +158,11 @@ func (s *PatientService) UpdatePatient(ctx context.Context, id string, input mod
 		existing.DateOfBirth = dob
 	}
 	if input.Gender != nil {
-		existing.Gender = *input.Gender
+		gender, err := normalizeGender(*input.Gender)
+		if err != nil {
+			return nil, err
+		}
+		existing.Gender = gender
 	}
 	if input.Notes != nil {
 		existing.Notes = input.Notes

@@ -314,12 +314,13 @@ func (s *TenantService) CreateBranch(ctx context.Context, tenantID, name, timezo
 		timezone = "UTC"
 	}
 	branch := &db.BunBranch{
-		ID:       uuid.NewString(),
-		TenantID: tenantID,
-		Name:     name,
-		Timezone: timezone,
-		Phone:    phone,
-		IsActive: true,
+		ID:                uuid.NewString(),
+		TenantID:          tenantID,
+		Name:              name,
+		Timezone:          timezone,
+		Phone:             phone,
+		IsActive:          true,
+		MeasurementSystem: "metric",
 	}
 	if ct := sharedctx.FromContext(ctx); ct.UserID != "" {
 		branch.CreatedBy = &ct.UserID

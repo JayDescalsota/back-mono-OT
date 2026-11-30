@@ -5,7 +5,7 @@ CREATE TABLE patients (
     first_name TEXT NOT NULL,
     last_name TEXT NOT NULL,
     date_of_birth TIMESTAMPTZ,
-    gender TEXT NOT NULL,
+    gender TEXT NOT NULL CHECK (gender IN ('MALE', 'FEMALE', 'OTHERS', 'UNKNOWN')),
     notes TEXT,
     height TEXT,
     weight TEXT,

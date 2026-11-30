@@ -39,6 +39,10 @@ type BunBranch struct {
 	Phone     *string `bun:"phone"                           json:"phone,omitempty"`
 	IsActive  bool    `bun:"is_active,notnull,default:true"  json:"isActive"`
 
+	// MeasurementSystem selects how clinical measurements are entered and
+	// displayed for this branch: "metric" (cm/kg) or "imperial" (ft·in/lbs).
+	MeasurementSystem string `bun:"measurement_system,notnull,default:'metric'" json:"measurementSystem"`
+
 	CreatedAt     time.Time `bun:"created_at" json:"-"`
 	UpdatedAt     time.Time `bun:"updated_at" json:"-"`
 	CreatedBy     *string   `bun:"created_by" json:"-"`
@@ -83,12 +87,13 @@ type BunTenantRole struct {
 	IsSystemRole bool    `bun:"is_system_role,notnull,default:false" json:"isSystemRole"`
 	IsActive     bool    `bun:"is_active,notnull,default:true"       json:"isActive"`
 
-	CreatedAt     time.Time  `bun:"created_at" json:"-"`
-	CreatedBy     *string    `bun:"created_by" json:"-"`
-	CreatedAction string     `bun:"created_action" json:"-"`
-	UpdatedAt     *time.Time `bun:"updated_at" json:"-"`
-	UpdatedBy     *string    `bun:"updated_by" json:"-"`
-	UpdatedAction string     `bun:"updated_action" json:"-"`
+	CreatedAt     time.Time              `bun:"created_at" json:"-"`
+	CreatedBy     *string                `bun:"created_by" json:"-"`
+	CreatedAction string                 `bun:"created_action" json:"-"`
+	UpdatedAt     *time.Time             `bun:"updated_at" json:"-"`
+	UpdatedBy     *string                `bun:"updated_by" json:"-"`
+	UpdatedAction string                 `bun:"updated_action" json:"-"`
+	Permissions   []*BunTenantPermission `bun:"-" json:"permissions,omitempty"`
 }
 
 func (BunTenantRole) IsEntity() {}

@@ -302,12 +302,12 @@ func (r *messageThreadResolver) UpdatedAt(ctx context.Context, obj *db3.BunMessa
 
 // CreateFormTemplate is the resolver for the createFormTemplate field.
 func (r *mutationResolver) CreateFormTemplate(ctx context.Context, input model.FormTemplateInput) (*model1.FormTemplate, error) {
-	return r.TemplateService.Create(ctx, input.Title, input.Type, input.Schema)
+	return r.TemplateService.Create(ctx, input.Title, input.Type, input.AppointmentTypeID, input.DisciplineID, input.Schema)
 }
 
 // SaveFormTemplate is the resolver for the saveFormTemplate field.
 func (r *mutationResolver) SaveFormTemplate(ctx context.Context, id string, input model.FormTemplateInput) (*model1.FormTemplate, error) {
-	return r.TemplateService.Save(ctx, id, input.Title, input.Type, input.Schema)
+	return r.TemplateService.Save(ctx, id, input.Title, input.Type, input.AppointmentTypeID, input.DisciplineID, input.Schema)
 }
 
 // PublishFormTemplate is the resolver for the publishFormTemplate field.
@@ -322,7 +322,12 @@ func (r *mutationResolver) ArchiveFormTemplate(ctx context.Context, id string) (
 
 // SubmitFormTemplate is the resolver for the submitFormTemplate field.
 func (r *mutationResolver) SubmitFormTemplate(ctx context.Context, input model.SubmitFormTemplateInput) (*model1.FormSubmission, error) {
-	return r.TemplateService.Submit(ctx, input.TemplateID, input.Values, input.ContextType, input.ContextID)
+	return r.TemplateService.Submit(ctx, input.TemplateID, input.Values, input.ContextType, input.ContextID, input.TemplateVersionID)
+}
+
+// UpgradeFormSubmission is the resolver for the upgradeFormSubmission field.
+func (r *mutationResolver) UpgradeFormSubmission(ctx context.Context, input model.UpgradeFormSubmissionInput) (*model1.FormSubmissionUpgrade, error) {
+	return r.TemplateService.UpgradeSubmission(ctx, input.ID, input.Values)
 }
 
 // CreateUser is the resolver for the createUser field.
@@ -448,6 +453,13 @@ func (r *mutationResolver) UpdateBranch(ctx context.Context, id string, input mo
 	branch.Timezone = input.Timezone
 	branch.IsActive = input.IsActive
 	branch.Phone = input.Phone
+	if input.MeasurementSystem != nil {
+		system, err := r.TenantService.NormalizeMeasurementSystem(*input.MeasurementSystem)
+		if err != nil {
+			return nil, err
+		}
+		branch.MeasurementSystem = system
+	}
 	if err := r.TenantService.UpdateBranch(ctx, id, branch); err != nil {
 		return nil, err
 	}
@@ -1264,13 +1276,23 @@ func (r *queryResolver) PublishedFormTemplate(ctx context.Context, id string) (*
 	return r.TemplateService.Get(ctx, id, true)
 }
 
+// PublishedFormTemplates is the resolver for the publishedFormTemplates field.
+func (r *queryResolver) PublishedFormTemplates(ctx context.Context) ([]*model1.FormTemplate, error) {
+	return r.TemplateService.ListPublished(ctx)
+}
+
+// AppointmentFormSubmissions is the resolver for the appointmentFormSubmissions field.
+func (r *queryResolver) AppointmentFormSubmissions(ctx context.Context, appointmentID string) ([]*model1.FormSubmissionView, error) {
+	return r.TemplateService.ListSubmissionsByAppointment(ctx, appointmentID)
+}
+
 // MyAssignments is the resolver for the myAssignments field.
 func (r *queryResolver) MyAssignments(ctx context.Context) ([]*model.TenantUserAssignment, error) {
 	userID := sharedctx.UserIDFromCtx(ctx)
 	if userID == "" {
 		return nil, fmt.Errorf("unauthorized: missing user context")
 	}
-	aa, err := r.TenantService.GetAssignmentsByUser(ctx, userID)
+	aa, err := r.TenantService.GetAssignmentsByUserWithPermissions(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -1814,11 +1836,6 @@ func (r *soapNoteResolver) UpdatedAt(ctx context.Context, obj *db.BunSoapNote) (
 	return &s, nil
 }
 
-// Permissions is the resolver for the permissions field.
-func (r *tenantRoleResolver) Permissions(ctx context.Context, obj *db2.BunTenantRole) ([]*db2.BunTenantPermission, error) {
-	return r.TenantService.GetPermissionsByRole(ctx, obj.ID)
-}
-
 // Appointment returns generated.AppointmentResolver implementation.
 func (r *Resolver) Appointment() generated.AppointmentResolver { return &appointmentResolver{r} }
 
@@ -1899,9 +1916,6 @@ func (r *Resolver) ScheduleTemplate() generated.ScheduleTemplateResolver {
 // SoapNote returns generated.SoapNoteResolver implementation.
 func (r *Resolver) SoapNote() generated.SoapNoteResolver { return &soapNoteResolver{r} }
 
-// TenantRole returns generated.TenantRoleResolver implementation.
-func (r *Resolver) TenantRole() generated.TenantRoleResolver { return &tenantRoleResolver{r} }
-
 type (
 	appointmentResolver              struct{ *Resolver }
 	appointmentGoalResolver          struct{ *Resolver }
@@ -1923,5 +1937,4 @@ type (
 	scheduleExceptionResolver        struct{ *Resolver }
 	scheduleTemplateResolver         struct{ *Resolver }
 	soapNoteResolver                 struct{ *Resolver }
-	tenantRoleResolver               struct{ *Resolver }
 )

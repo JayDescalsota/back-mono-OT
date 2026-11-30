@@ -1349,8 +1349,14 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 	if input.PractitionerID != "" {
 		practitionerID = &input.PractitionerID
 	}
-	startAt := parseTime(input.ScheduledStart)
-	endAt := parseTime(input.ScheduledEnd)
+	startAt, err := parseTime(input.ScheduledStart)
+	if err != nil {
+		return nil, fmt.Errorf("invalid scheduled_start: %w", err)
+	}
+	endAt, err := parseTime(input.ScheduledEnd)
+	if err != nil {
+		return nil, fmt.Errorf("invalid scheduled_end: %w", err)
+	}
 
 	if err := s.validateWithinBranchHours(ctx, tctx.BranchID, startAt, endAt); err != nil {
 		return nil, err
@@ -1529,14 +1535,15 @@ func (s *BookingService) StartAppointment(ctx context.Context, id string, goalID
 	if existing.Status != "CONFIRMED" {
 		return nil, fmt.Errorf("cannot start appointment in status %s", existing.Status)
 	}
-	now := time.Now()
-	start := existing.StartAt
-	startToday := start.Year() == now.Year() && start.YearDay() == now.YearDay()
+	location := s.branchLocation(ctx, existing.BranchID)
+	now := time.Now().In(location)
+	start := existing.StartAt.In(location)
+	startToday := sameCalendarDayInLocation(existing.StartAt, now, location)
 	if !startToday {
-		return nil, fmt.Errorf("appointment cannot be started: scheduled for %s, not today", start.Format(time.RFC3339))
+		return nil, fmt.Errorf("appointment cannot be started: scheduled for %s, not today", start.UTC().Format(time.RFC3339))
 	}
-	if now.Before(start) {
-		return nil, fmt.Errorf("appointment cannot be started before scheduled time %s", start.Format(time.RFC3339))
+	if now.Before(existing.StartAt) {
+		return nil, fmt.Errorf("appointment cannot be started before scheduled time %s", existing.StartAt.UTC().Format(time.RFC3339))
 	}
 	if s.Payments != nil && existing.PriceCents > 0 && existing.PatientID != nil {
 		if mode, err := s.Payments.GetBranchPaymentMode(ctx, existing.BranchID); err == nil && mode == "upfront" {
@@ -1633,11 +1640,11 @@ func (s *BookingService) RescheduleAppointment(ctx context.Context, id string, i
 	if existing.Status == "DONE" || existing.Status == "CANCELLED" {
 		return nil, fmt.Errorf("cannot reschedule appointment in status %s", existing.Status)
 	}
-	startAt, err := time.Parse(time.RFC3339, input.ScheduledStart)
+	startAt, err := parseTime(input.ScheduledStart)
 	if err != nil {
 		return nil, fmt.Errorf("invalid scheduled_start: %w", err)
 	}
-	endAt, err := time.Parse(time.RFC3339, input.ScheduledEnd)
+	endAt, err := parseTime(input.ScheduledEnd)
 	if err != nil {
 		return nil, fmt.Errorf("invalid scheduled_end: %w", err)
 	}
@@ -1731,7 +1738,10 @@ func (s *BookingService) CreateScheduleException(ctx context.Context, input mode
 	tctx := sharedCtx.FromContext(ctx)
 	now := time.Now()
 
-	excDate := parseTime(input.ExceptionDate)
+	excDate, err := parseTime(input.ExceptionDate)
+	if err != nil {
+		return nil, fmt.Errorf("invalid exception_date: %w", err)
+	}
 	startAt := time.Date(excDate.Year(), excDate.Month(), excDate.Day(), 0, 0, 0, 0, time.UTC)
 	endAt := time.Date(excDate.Year(), excDate.Month(), excDate.Day(), 23, 59, 59, 0, time.UTC)
 
@@ -2001,12 +2011,18 @@ func ruleCoversDay(rrule string, day int) bool {
 	return false
 }
 
-func parseTime(s string) time.Time {
+func parseTime(s string) (time.Time, error) {
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
-		return time.Now()
+		return time.Time{}, err
 	}
-	return t
+	return t, nil
+}
+
+func sameCalendarDayInLocation(a, b time.Time, location *time.Location) bool {
+	a = a.In(location)
+	b = b.In(location)
+	return a.Year() == b.Year() && a.YearDay() == b.YearDay()
 }
 
 func ptrStr(s *string) string {

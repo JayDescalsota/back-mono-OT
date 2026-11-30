@@ -87,10 +87,11 @@ type BranchHoursUpdateInput struct {
 }
 
 type BranchInput struct {
-	Name     string  `json:"name"`
-	Timezone string  `json:"timezone"`
-	Phone    *string `json:"phone,omitempty"`
-	IsActive bool    `json:"isActive"`
+	Name              string  `json:"name"`
+	Timezone          string  `json:"timezone"`
+	Phone             *string `json:"phone,omitempty"`
+	IsActive          bool    `json:"isActive"`
+	MeasurementSystem *string `json:"measurementSystem,omitempty"`
 }
 
 type BranchPaymentSettings struct {
@@ -164,9 +165,11 @@ type CreateUserInput struct {
 }
 
 type FormTemplateInput struct {
-	Title  string `json:"title"`
-	Type   string `json:"type"`
-	Schema string `json:"schema"`
+	Title             string  `json:"title"`
+	Type              string  `json:"type"`
+	AppointmentTypeID *string `json:"appointmentTypeId,omitempty"`
+	DisciplineID      *string `json:"disciplineId,omitempty"`
+	Schema            string  `json:"schema"`
 }
 
 type GoalInput struct {
@@ -398,10 +401,11 @@ type SoapNoteInput struct {
 }
 
 type SubmitFormTemplateInput struct {
-	TemplateID  string  `json:"templateId"`
-	Values      string  `json:"values"`
-	ContextType *string `json:"contextType,omitempty"`
-	ContextID   *string `json:"contextId,omitempty"`
+	TemplateID        string  `json:"templateId"`
+	Values            string  `json:"values"`
+	ContextType       *string `json:"contextType,omitempty"`
+	ContextID         *string `json:"contextId,omitempty"`
+	TemplateVersionID *string `json:"templateVersionId,omitempty"`
 }
 
 type TenantInvite struct {
@@ -459,6 +463,11 @@ type UpdateAssignmentInput struct {
 
 type UpdateUserInput struct {
 	IsActive bool `json:"isActive"`
+}
+
+type UpgradeFormSubmissionInput struct {
+	ID     string  `json:"id"`
+	Values *string `json:"values,omitempty"`
 }
 
 type User struct {

@@ -230,6 +230,19 @@ func (s *TenantService) GetBranchByID(ctx context.Context, id string) (*db.BunBr
 	return m, nil
 }
 
+// NormalizeMeasurementSystem validates the branch measurement preference and
+// returns its canonical lowercase form ("metric" or "imperial").
+func (s *TenantService) NormalizeMeasurementSystem(value string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "metric":
+		return "metric", nil
+	case "imperial":
+		return "imperial", nil
+	default:
+		return "", fmt.Errorf("measurement system must be \"metric\" or \"imperial\"")
+	}
+}
+
 func (s *TenantService) UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error {
 	err := s.tenantRepo.UpdateBranch(ctx, id, branch)
 	if err == nil {
@@ -253,7 +266,41 @@ func (s *TenantService) GetRoleByID(ctx context.Context, id string) (*db.BunTena
 }
 
 func (s *TenantService) GetRolesByBranch(ctx context.Context, branchID string) ([]*db.BunTenantRole, error) {
-	return s.tenantRepo.ListRolesByBranch(ctx, branchID)
+	roles, err := s.tenantRepo.ListRolesByBranch(ctx, branchID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.loadRolePermissions(ctx, roles); err != nil {
+		return nil, err
+	}
+	return roles, nil
+}
+
+func (s *TenantService) loadRolePermissions(ctx context.Context, roles []*db.BunTenantRole) error {
+	roleIDs := make([]string, 0, len(roles))
+	seen := make(map[string]struct{}, len(roles))
+	for _, role := range roles {
+		if role == nil {
+			continue
+		}
+		if _, ok := seen[role.ID]; !ok {
+			seen[role.ID] = struct{}{}
+			roleIDs = append(roleIDs, role.ID)
+		}
+	}
+	permissionsByRole, err := s.tenantRepo.FindPermissionsByRoles(ctx, roleIDs)
+	if err != nil {
+		return err
+	}
+	for _, role := range roles {
+		if role != nil {
+			role.Permissions = permissionsByRole[role.ID]
+			if role.Permissions == nil {
+				role.Permissions = []*db.BunTenantPermission{}
+			}
+		}
+	}
+	return nil
 }
 
 func (s *TenantService) GetPermissionByID(ctx context.Context, id string) (*db.BunTenantPermission, error) {
@@ -436,6 +483,23 @@ func (s *TenantService) SetRolePermissions(ctx context.Context, roleID string, p
 
 func (s *TenantService) GetAssignmentsByUser(ctx context.Context, userID string) ([]*model.TenantUserAssignment, error) {
 	return s.tenantRepo.FindAssignmentsByUser(ctx, userID)
+}
+
+func (s *TenantService) GetAssignmentsByUserWithPermissions(ctx context.Context, userID string) ([]*model.TenantUserAssignment, error) {
+	assignments, err := s.tenantRepo.FindAssignmentsByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	roles := make([]*db.BunTenantRole, 0, len(assignments))
+	for _, assignment := range assignments {
+		if assignment != nil && assignment.Role != nil {
+			roles = append(roles, assignment.Role)
+		}
+	}
+	if err := s.loadRolePermissions(ctx, roles); err != nil {
+		return nil, err
+	}
+	return assignments, nil
 }
 
 func (s *TenantService) GetAssignmentsByUserAndTenant(ctx context.Context, userID, tenantID string) ([]*model.TenantUserAssignment, error) {

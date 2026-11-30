@@ -15,6 +15,8 @@ type BunFormTemplate struct {
 	BranchID           string    `bun:"branch_id,notnull"`
 	Title              string    `bun:"title,notnull"`
 	TemplateType       string    `bun:"template_type,notnull"`
+	AppointmentTypeID  *string   `bun:"appointment_type_id"`
+	DisciplineID       *string   `bun:"discipline_id"`
 	Status             string    `bun:"status,notnull"`
 	DraftVersionID     *string   `bun:"draft_version_id"`
 	PublishedVersionID *string   `bun:"published_version_id"`
@@ -45,6 +47,8 @@ type BunFormSubmission struct {
 	BranchID          string          `bun:"branch_id,notnull"`
 	TemplateID        string          `bun:"template_id,notnull"`
 	TemplateVersionID string          `bun:"template_version_id,notnull"`
+	TemplateTitle     string          `bun:"template_title,notnull"`
+	SchemaJSON        json.RawMessage `bun:"schema_json,type:jsonb,notnull"`
 	ValuesJSON        json.RawMessage `bun:"values_json,type:jsonb,notnull"`
 	ContextType       *string         `bun:"context_type"`
 	ContextID         *string         `bun:"context_id"`

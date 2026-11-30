@@ -29,6 +29,7 @@ type TenantRepository interface {
 	ListRolesByBranch(ctx context.Context, branchID string) ([]*db.BunTenantRole, error)
 	FindPermissionByID(ctx context.Context, id string) (*db.BunTenantPermission, error)
 	FindPermissionsByRole(ctx context.Context, roleID string) ([]*db.BunTenantPermission, error)
+	FindPermissionsByRoles(ctx context.Context, roleIDs []string) (map[string][]*db.BunTenantPermission, error)
 	ListPermissions(ctx context.Context, branchID string) ([]*db.BunTenantPermission, error)
 	CreateRole(ctx context.Context, role *db.BunTenantRole) error
 	CreatePermission(ctx context.Context, perm *db.BunTenantPermission) error
@@ -194,16 +195,11 @@ func (r *TenantRepo) ListTenantRoles(ctx context.Context, tenantID string) ([]*d
 
 func (r *TenantRepo) ListRolesByBranch(ctx context.Context, branchID string) ([]*db.BunTenantRole, error) {
 	var roles []*db.BunTenantRole
-	// Include branch-scoped roles and tenant-level roles for this branch's tenant.
-	branch := new(db.BunBranch)
-	if err := r.alldb.NewSelect(ctx, branch).Where("id = ?", branchID).Scan(ctx); err != nil {
-		// If branch lookup fails, fall back to strict branch filter.
-		err2 := r.alldb.NewSelect(ctx, &roles).Where("branch_id = ?", branchID).Order("name ASC").Scan(ctx)
-		return roles, err2
-	}
+	// Include branch-scoped roles and tenant-level roles for this branch's tenant
+	// without a separate branch lookup.
 	err := r.alldb.NewSelect(ctx, &roles).
 		Where("branch_id = ?", branchID).
-		WhereOr("(tenant_id = ? AND branch_id IS NULL)", branch.TenantID).
+		WhereOr("(tenant_id = (SELECT tenant_id FROM tenant_branches WHERE id = ?) AND branch_id IS NULL)", branchID).
 		Order("name ASC").
 		Scan(ctx)
 	return roles, err
@@ -306,6 +302,52 @@ func (r *TenantRepo) FindPermissionsByRole(ctx context.Context, roleID string) (
 		Where("trp.role_id = ?", roleID).
 		Scan(ctx)
 	return permissions, err
+}
+
+type tenantRolePermissionDetail struct {
+	RoleID      string  `bun:"role_id"`
+	ID          string  `bun:"id"`
+	Resource    string  `bun:"resource"`
+	Action      string  `bun:"action"`
+	Scope       string  `bun:"scope"`
+	Description *string `bun:"description"`
+	TenantID    *string `bun:"tenant_id"`
+	BranchID    *string `bun:"branch_id"`
+}
+
+func (r *TenantRepo) FindPermissionsByRoles(ctx context.Context, roleIDs []string) (map[string][]*db.BunTenantPermission, error) {
+	permissionsByRole := make(map[string][]*db.BunTenantPermission, len(roleIDs))
+	for _, roleID := range roleIDs {
+		permissionsByRole[roleID] = []*db.BunTenantPermission{}
+	}
+	if len(roleIDs) == 0 {
+		return permissionsByRole, nil
+	}
+
+	var rows []*tenantRolePermissionDetail
+	err := r.raw.NewRaw(`
+		SELECT trp.role_id, p.id, p.resource, p.action, p.scope,
+		       p.description, p.tenant_id, p.branch_id
+		FROM tenant_role_permissions AS trp
+		JOIN tenant_permissions AS p ON p.id = trp.permission_id
+		WHERE trp.role_id IN (?)
+		ORDER BY trp.role_id, p.resource, p.action`, bun.In(roleIDs)).
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		permissionsByRole[row.RoleID] = append(permissionsByRole[row.RoleID], &db.BunTenantPermission{
+			ID:          row.ID,
+			Resource:    row.Resource,
+			Action:      row.Action,
+			Scope:       row.Scope,
+			Description: row.Description,
+			TenantID:    row.TenantID,
+			BranchID:    row.BranchID,
+		})
+	}
+	return permissionsByRole, nil
 }
 
 func (r *TenantRepo) FindAssignmentsByUser(ctx context.Context, userID string) ([]*model.TenantUserAssignment, error) {

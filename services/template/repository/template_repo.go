@@ -17,11 +17,26 @@ type TemplateRepository interface {
 	List(ctx context.Context, tenantID, branchID string) ([]*db.BunFormTemplate, error)
 	Find(ctx context.Context, tenantID, branchID, id string) (*db.BunFormTemplate, error)
 	CurrentVersion(ctx context.Context, template *db.BunFormTemplate, publishedOnly bool) (*db.BunFormTemplateVersion, error)
+	FindVersion(ctx context.Context, templateID, versionID string) (*db.BunFormTemplateVersion, error)
 	Create(ctx context.Context, template *db.BunFormTemplate, schema string) error
 	SaveDraft(ctx context.Context, tenantID, branchID string, template *db.BunFormTemplate, schema string, actorID *string) error
 	Publish(ctx context.Context, tenantID, branchID, id, expectedVersionID, expectedSchema string) error
 	Archive(ctx context.Context, tenantID, branchID, id string) error
 	CreateSubmission(ctx context.Context, submission *db.BunFormSubmission) error
+	FindSubmission(ctx context.Context, tenantID, branchID, id string) (*db.BunFormSubmission, error)
+	ListSubmissionsByContext(ctx context.Context, tenantID, branchID, contextType, contextID string) ([]*SubmissionRow, error)
+}
+
+// SubmissionRow is a submission with the form snapshot it answered.
+type SubmissionRow struct {
+	ID                string          `bun:"id"`
+	TemplateID        string          `bun:"template_id"`
+	TemplateTitle     string          `bun:"template_title"`
+	TemplateVersion   int             `bun:"template_version"`
+	TemplateVersionID string          `bun:"template_version_id"`
+	SchemaJSON        json.RawMessage `bun:"schema_json"`
+	ValuesJSON        json.RawMessage `bun:"values_json"`
+	CreatedAt         time.Time       `bun:"created_at"`
 }
 
 type TemplateRepo struct {
@@ -77,6 +92,21 @@ func (r *TemplateRepo) CurrentVersion(ctx context.Context, template *db.BunFormT
 		return nil, nil
 	}
 	return version, err
+}
+
+func (r *TemplateRepo) FindVersion(ctx context.Context, templateID, versionID string) (*db.BunFormTemplateVersion, error) {
+	version := new(db.BunFormTemplateVersion)
+	err := r.raw.NewSelect().Model(version).
+		Where("id = ?", versionID).
+		Where("template_id = ?", templateID).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return version, nil
 }
 
 func (r *TemplateRepo) Create(ctx context.Context, template *db.BunFormTemplate, schema string) error {
@@ -179,11 +209,13 @@ func (r *TemplateRepo) SaveDraft(ctx context.Context, tenantID, branchID string,
 
 	current.Title = template.Title
 	current.TemplateType = template.TemplateType
+	current.AppointmentTypeID = template.AppointmentTypeID
+	current.DisciplineID = template.DisciplineID
 	current.Status = "draft"
 	current.UpdatedAt = time.Now()
 	current.UpdatedBy = actorID
 	_, err = tx.NewUpdate().Model(current).
-		Column("title", "template_type", "status", "draft_version_id", "updated_at", "updated_by").
+		Column("title", "template_type", "appointment_type_id", "discipline_id", "status", "draft_version_id", "updated_at", "updated_by").
 		Where("id = ?", current.ID).
 		Where("tenant_id = ?", tenantID).
 		Where("branch_id = ?", branchID).
@@ -295,4 +327,43 @@ func (r *TemplateRepo) Archive(ctx context.Context, tenantID, branchID, id strin
 func (r *TemplateRepo) CreateSubmission(ctx context.Context, submission *db.BunFormSubmission) error {
 	_, err := r.raw.NewInsert().Model(submission).Exec(ctx)
 	return err
+}
+
+func (r *TemplateRepo) FindSubmission(ctx context.Context, tenantID, branchID, id string) (*db.BunFormSubmission, error) {
+	submission := new(db.BunFormSubmission)
+	err := r.raw.NewSelect().Model(submission).
+		Where("id = ?", id).
+		Where("tenant_id = ?", tenantID).
+		Where("branch_id = ?", branchID).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return submission, nil
+}
+
+func (r *TemplateRepo) ListSubmissionsByContext(ctx context.Context, tenantID, branchID, contextType, contextID string) ([]*SubmissionRow, error) {
+	rows := []*SubmissionRow{}
+	err := r.raw.NewRaw(`
+		SELECT s.id,
+		       s.template_id,
+		       COALESCE(s.template_title, d.title) AS template_title,
+		       v.version AS template_version,
+		       s.template_version_id,
+		       COALESCE(s.schema_json, v.schema_json) AS schema_json,
+		       s.values_json,
+		       s.created_at
+		FROM template_submissions s
+		LEFT JOIN template_definitions d ON d.id = s.template_id
+		LEFT JOIN template_versions v ON v.id = s.template_version_id
+		WHERE s.tenant_id = ? AND s.branch_id = ? AND s.context_type = ? AND s.context_id = ?
+		ORDER BY s.created_at DESC
+	`, tenantID, branchID, contextType, contextID).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
