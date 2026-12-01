@@ -6067,7 +6067,8 @@ type Appointment {
   id: ID!
   branch_id: ID!
   patient_id: ID!
-  practitioner_id: ID!
+  # A booking can be created before a therapist is chosen; it is assigned later.
+  practitioner_id: ID
   appointment_type_id: ID
   discipline_id: ID
   priceCents: Int!
@@ -6271,7 +6272,7 @@ input ScheduleTemplateUpdateInput {
 
 input AppointmentInput {
   patient_id: ID!
-  practitioner_id: ID!
+  practitioner_id: ID
   scheduled_start: DateTime!
   scheduled_end: DateTime!
   note: String
@@ -11127,10 +11128,10 @@ func (ec *executionContext) _Appointment_practitioner_id(ctx context.Context, fi
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalNID2ᚖstring(ctx, selections, v)
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_Appointment_practitioner_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -28777,7 +28778,7 @@ func (ec *executionContext) unmarshalInputAppointmentInput(ctx context.Context, 
 			it.PatientID = data
 		case "practitioner_id":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("practitioner_id"))
-			data, err := ec.unmarshalNID2string(ctx, v)
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -31606,7 +31607,7 @@ func (ec *executionContext) _Appointment(ctx context.Context, sel ast.SelectionS
 			}
 		case "practitioner_id":
 			out.Values[i] = ec._Appointment_practitioner_id(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "appointment_type_id":

@@ -42,7 +42,7 @@ type AppointmentGoalUpdateInput struct {
 
 type AppointmentInput struct {
 	PatientID         string  `json:"patient_id"`
-	PractitionerID    string  `json:"practitioner_id"`
+	PractitionerID    *string `json:"practitioner_id,omitempty"`
 	ScheduledStart    string  `json:"scheduled_start"`
 	ScheduledEnd      string  `json:"scheduled_end"`
 	Note              *string `json:"note,omitempty"`

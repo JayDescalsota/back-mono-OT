@@ -1346,8 +1346,8 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 		patientID = &input.PatientID
 	}
 	var practitionerID *string
-	if input.PractitionerID != "" {
-		practitionerID = &input.PractitionerID
+	if input.PractitionerID != nil && *input.PractitionerID != "" {
+		practitionerID = input.PractitionerID
 	}
 	startAt, err := parseTime(input.ScheduledStart)
 	if err != nil {
@@ -1361,7 +1361,7 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 	if err := s.validateWithinBranchHours(ctx, tctx.BranchID, startAt, endAt); err != nil {
 		return nil, err
 	}
-	if err := s.validateWithinPractitionerHours(ctx, tctx.BranchID, input.PractitionerID, startAt, endAt); err != nil {
+	if err := s.validateWithinPractitionerHours(ctx, tctx.BranchID, ptrStr(practitionerID), startAt, endAt); err != nil {
 		return nil, err
 	}
 
@@ -1534,6 +1534,9 @@ func (s *BookingService) StartAppointment(ctx context.Context, id string, goalID
 	}
 	if existing.Status != "CONFIRMED" {
 		return nil, fmt.Errorf("cannot start appointment in status %s", existing.Status)
+	}
+	if existing.PractitionerID == nil || *existing.PractitionerID == "" {
+		return nil, fmt.Errorf("assign a practitioner before starting this appointment")
 	}
 	location := s.branchLocation(ctx, existing.BranchID)
 	now := time.Now().In(location)

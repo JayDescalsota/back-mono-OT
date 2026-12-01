@@ -515,7 +515,8 @@ type Appointment {
   id: ID!
   branch_id: ID!
   patient_id: ID!
-  practitioner_id: ID!
+  # A booking can be created before a therapist is chosen; it is assigned later.
+  practitioner_id: ID
   appointment_type_id: ID
   discipline_id: ID
   priceCents: Int!
@@ -719,7 +720,7 @@ input ScheduleTemplateUpdateInput {
 
 input AppointmentInput {
   patient_id: ID!
-  practitioner_id: ID!
+  practitioner_id: ID
   scheduled_start: DateTime!
   scheduled_end: DateTime!
   note: String
