@@ -100,11 +100,13 @@ type BranchPaymentSettings struct {
 }
 
 type BranchService struct {
-	ID                string  `json:"id"`
-	AppointmentTypeID string  `json:"appointmentTypeId"`
-	DisciplineID      *string `json:"disciplineId,omitempty"`
-	PriceCents        int     `json:"priceCents"`
-	IsOffered         bool    `json:"isOffered"`
+	ID                string   `json:"id"`
+	AppointmentTypeID string   `json:"appointmentTypeId"`
+	DisciplineID      *string  `json:"disciplineId,omitempty"`
+	PriceCents        int      `json:"priceCents"`
+	IsOffered         bool     `json:"isOffered"`
+	RequiresProvider  bool     `json:"requiresProvider"`
+	ProviderRoleNames []string `json:"providerRoleNames"`
 }
 
 type BranchSpecialHoursInput struct {
@@ -467,6 +469,13 @@ type TopUpResult struct {
 	CheckoutURL string `json:"checkoutUrl"`
 	AmountCents int    `json:"amountCents"`
 	Status      string `json:"status"`
+}
+
+type UpdateAppointmentTypeInput struct {
+	Name           *string  `json:"name,omitempty"`
+	DisciplineMode *string  `json:"disciplineMode,omitempty"`
+	DisciplineIds  []string `json:"disciplineIds,omitempty"`
+	IsActive       *bool    `json:"isActive,omitempty"`
 }
 
 type UpdateAssignmentInput struct {

@@ -165,6 +165,7 @@ type ComplexityRoot struct {
 		ID              func(childComplexity int) int
 		IsActive        func(childComplexity int) int
 		Name            func(childComplexity int) int
+		OwnerTenantID   func(childComplexity int) int
 		SchedulingNotes func(childComplexity int) int
 		SortOrder       func(childComplexity int) int
 		TypicalDuration func(childComplexity int) int
@@ -205,6 +206,8 @@ type ComplexityRoot struct {
 		ID                func(childComplexity int) int
 		IsOffered         func(childComplexity int) int
 		PriceCents        func(childComplexity int) int
+		ProviderRoleNames func(childComplexity int) int
+		RequiresProvider  func(childComplexity int) int
 	}
 
 	BranchSpecialHours struct {
@@ -393,7 +396,7 @@ type ComplexityRoot struct {
 		SetAssignmentActive            func(childComplexity int, id string, isActive bool) int
 		SetBranchActive                func(childComplexity int, id string, isActive bool) int
 		SetBranchPaymentMode           func(childComplexity int, mode string) int
-		SetBranchService               func(childComplexity int, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) int
+		SetBranchService               func(childComplexity int, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool, requiresProvider bool, providerRoleNames []string) int
 		SetNotificationSubscriptions   func(childComplexity int, topics []*model.NotificationTopicInput) int
 		SetPractitionerHours           func(childComplexity int, practitionerID string, days []*model.PractitionerDayInput) int
 		SetRoleActive                  func(childComplexity int, id string, isActive bool) int
@@ -404,6 +407,7 @@ type ComplexityRoot struct {
 		SubmitFormTemplate             func(childComplexity int, input model.SubmitFormTemplateInput) int
 		UpdateAppointment              func(childComplexity int, id string, input model.AppointmentUpdateInput) int
 		UpdateAppointmentGoal          func(childComplexity int, id string, input model.AppointmentGoalUpdateInput) int
+		UpdateAppointmentType          func(childComplexity int, id string, input model.UpdateAppointmentTypeInput) int
 		UpdateAssignment               func(childComplexity int, id string, input model.UpdateAssignmentInput) int
 		UpdateBranch                   func(childComplexity int, id string, input model.BranchInput) int
 		UpdateBranchHours              func(childComplexity int, id string, input model.BranchHoursUpdateInput) int
@@ -582,6 +586,7 @@ type ComplexityRoot struct {
 		BranchServices                   func(childComplexity int) int
 		BranchSpecialHours               func(childComplexity int, branchID *string) int
 		BranchesByTenant                 func(childComplexity int, tenantID string) int
+		ClinicServiceCatalog             func(childComplexity int) int
 		FormTemplate                     func(childComplexity int, id string) int
 		FormTemplates                    func(childComplexity int) int
 		Guardian                         func(childComplexity int, id string) int
@@ -959,8 +964,9 @@ type MutationResolver interface {
 	RegisterPublicKey(ctx context.Context, publicKey string) (bool, error)
 	CreatePaymentTopUp(ctx context.Context, patientID string, amountCents int, appointmentID *string) (*model.TopUpResult, error)
 	CreateAppointmentType(ctx context.Context, input model.CreateAppointmentTypeInput) (*db.BunAppointmentType, error)
+	UpdateAppointmentType(ctx context.Context, id string, input model.UpdateAppointmentTypeInput) (*db.BunAppointmentType, error)
 	CreateTherapyDiscipline(ctx context.Context, input model.CreateTherapyDisciplineInput) (*db.BunTherapyDiscipline, error)
-	SetBranchService(ctx context.Context, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) (*model.BranchService, error)
+	SetBranchService(ctx context.Context, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool, requiresProvider bool, providerRoleNames []string) (*model.BranchService, error)
 	DeleteBranchService(ctx context.Context, id string, reason string) (bool, error)
 	SetBranchPaymentMode(ctx context.Context, mode string) (*model.BranchPaymentSettings, error)
 	HoldAppointmentFunds(ctx context.Context, appointmentID string, patientID string, amountCents int) (bool, error)
@@ -1054,6 +1060,7 @@ type QueryResolver interface {
 	Appointment(ctx context.Context, id string) (*db.BunAppointment, error)
 	Appointments(ctx context.Context, filter model.AppointmentsFilter) ([]*db.BunAppointment, error)
 	AppointmentTypes(ctx context.Context) ([]*db.BunAppointmentType, error)
+	ClinicServiceCatalog(ctx context.Context) ([]*db.BunAppointmentType, error)
 	TherapyDisciplines(ctx context.Context) ([]*db.BunTherapyDiscipline, error)
 	ScheduleException(ctx context.Context, id string) (*db.BunScheduleException, error)
 	ScheduleExceptions(ctx context.Context, branchID *string, practitionerID *string) ([]*db.BunScheduleException, error)
@@ -1623,6 +1630,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AppointmentType.Name(childComplexity), true
+	case "AppointmentType.ownerTenantId":
+		if e.ComplexityRoot.AppointmentType.OwnerTenantID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AppointmentType.OwnerTenantID(childComplexity), true
 	case "AppointmentType.schedulingNotes":
 		if e.ComplexityRoot.AppointmentType.SchedulingNotes == nil {
 			break
@@ -1795,6 +1808,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchService.PriceCents(childComplexity), true
+	case "BranchService.providerRoleNames":
+		if e.ComplexityRoot.BranchService.ProviderRoleNames == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchService.ProviderRoleNames(childComplexity), true
+	case "BranchService.requiresProvider":
+		if e.ComplexityRoot.BranchService.RequiresProvider == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchService.RequiresProvider(childComplexity), true
 
 	case "BranchSpecialHours.branch_id":
 		if e.ComplexityRoot.BranchSpecialHours.BranchID == nil {
@@ -3091,7 +3116,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetBranchService(childComplexity, args["appointmentTypeId"].(string), args["disciplineId"].(*string), args["priceCents"].(int), args["isOffered"].(bool)), true
+		return e.ComplexityRoot.Mutation.SetBranchService(childComplexity, args["appointmentTypeId"].(string), args["disciplineId"].(*string), args["priceCents"].(int), args["isOffered"].(bool), args["requiresProvider"].(bool), args["providerRoleNames"].([]string)), true
 	case "Mutation.setNotificationSubscriptions":
 		if e.ComplexityRoot.Mutation.SetNotificationSubscriptions == nil {
 			break
@@ -3202,6 +3227,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateAppointmentGoal(childComplexity, args["id"].(string), args["input"].(model.AppointmentGoalUpdateInput)), true
+	case "Mutation.updateAppointmentType":
+		if e.ComplexityRoot.Mutation.UpdateAppointmentType == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateAppointmentType_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateAppointmentType(childComplexity, args["id"].(string), args["input"].(model.UpdateAppointmentTypeInput)), true
 	case "Mutation.updateAssignment":
 		if e.ComplexityRoot.Mutation.UpdateAssignment == nil {
 			break
@@ -4209,6 +4245,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.BranchesByTenant(childComplexity, args["tenantId"].(string)), true
+	case "Query.clinicServiceCatalog":
+		if e.ComplexityRoot.Query.ClinicServiceCatalog == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.ClinicServiceCatalog(childComplexity), true
 	case "Query.formTemplate":
 		if e.ComplexityRoot.Query.FormTemplate == nil {
 			break
@@ -5471,6 +5513,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputThreadInput,
 		ec.unmarshalInputThreadKeyInput,
 		ec.unmarshalInputThreadUpdateInput,
+		ec.unmarshalInputUpdateAppointmentTypeInput,
 		ec.unmarshalInputUpdateAssignmentInput,
 		ec.unmarshalInputUpdateUserInput,
 		ec.unmarshalInputUpgradeFormSubmissionInput,
@@ -6003,6 +6046,8 @@ type AppointmentType {
   typicalDuration: String!
   schedulingNotes: String!
   disciplineMode: String!
+  # NULL ownerTenantId is a global catalog entry; non-NULL is clinic-local.
+  ownerTenantId: ID
   sortOrder: Int!
   isActive: Boolean!
   disciplines: [TherapyDiscipline!]!
@@ -6056,6 +6101,8 @@ type BranchService {
   disciplineId: ID
   priceCents: Int!
   isOffered: Boolean!
+  requiresProvider: Boolean!
+  providerRoleNames: [String!]!
 }
 
 type BranchPaymentSettings {
@@ -6481,6 +6528,15 @@ input CreateAppointmentTypeInput {
   disciplineIds: [ID!]!
 }
 
+# Only the fields that are sent are changed. Clinic staff may edit only
+# services this clinic owns; global catalog entries are read-only here.
+input UpdateAppointmentTypeInput {
+  name: String
+  disciplineMode: String
+  disciplineIds: [ID!]
+  isActive: Boolean
+}
+
 input CreateTherapyDisciplineInput {
   name: String!
 }
@@ -6545,6 +6601,7 @@ type Query {
   appointment(id: ID!): Appointment
   appointments(filter: AppointmentsFilter!): [Appointment!]!
   appointmentTypes: [AppointmentType!]!
+  clinicServiceCatalog: [AppointmentType!]!
   therapyDisciplines: [TherapyDiscipline!]!
   scheduleException(id: ID!): ScheduleException
   scheduleExceptions(branch_id: ID, practitioner_id: ID): [ScheduleException!]!
@@ -6662,8 +6719,16 @@ type Mutation {
   registerPublicKey(public_key: String!): Boolean!
   createPaymentTopUp(patientId: ID!, amountCents: Int!, appointmentId: ID): TopUpResult!
   createAppointmentType(input: CreateAppointmentTypeInput!): AppointmentType!
+  updateAppointmentType(id: ID!, input: UpdateAppointmentTypeInput!): AppointmentType!
   createTherapyDiscipline(input: CreateTherapyDisciplineInput!): TherapyDiscipline!
-  setBranchService(appointmentTypeId: ID!, disciplineId: ID, priceCents: Int!, isOffered: Boolean!): BranchService!
+  setBranchService(
+    appointmentTypeId: ID!
+    disciplineId: ID
+    priceCents: Int!
+    isOffered: Boolean!
+    requiresProvider: Boolean!
+    providerRoleNames: [String!]!
+  ): BranchService!
   deleteBranchService(id: ID!, reason: String!): Boolean!
   setBranchPaymentMode(mode: String!): BranchPaymentSettings!
   holdAppointmentFunds(appointmentId: ID!, patientId: ID!, amountCents: Int!): Boolean!
@@ -6888,6 +6953,8 @@ func (ec *executionContext) childFields_AppointmentType(ctx context.Context, fie
 		return ec.fieldContext_AppointmentType_schedulingNotes(ctx, field)
 	case "disciplineMode":
 		return ec.fieldContext_AppointmentType_disciplineMode(ctx, field)
+	case "ownerTenantId":
+		return ec.fieldContext_AppointmentType_ownerTenantId(ctx, field)
 	case "sortOrder":
 		return ec.fieldContext_AppointmentType_sortOrder(ctx, field)
 	case "isActive":
@@ -6968,6 +7035,10 @@ func (ec *executionContext) childFields_BranchService(ctx context.Context, field
 		return ec.fieldContext_BranchService_priceCents(ctx, field)
 	case "isOffered":
 		return ec.fieldContext_BranchService_isOffered(ctx, field)
+	case "requiresProvider":
+		return ec.fieldContext_BranchService_requiresProvider(ctx, field)
+	case "providerRoleNames":
+		return ec.fieldContext_BranchService_providerRoleNames(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type BranchService", field.Name)
 }
@@ -9079,6 +9150,22 @@ func (ec *executionContext) field_Mutation_setBranchService_args(ctx context.Con
 		return nil, err
 	}
 	args["isOffered"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "requiresProvider",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["requiresProvider"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "providerRoleNames",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNString2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["providerRoleNames"] = arg5
 	return args, nil
 }
 
@@ -9248,6 +9335,28 @@ func (ec *executionContext) field_Mutation_updateAppointmentGoal_args(ctx contex
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (model.AppointmentGoalUpdateInput, error) {
 			return ec.unmarshalNAppointmentGoalUpdateInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐAppointmentGoalUpdateInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateAppointmentType_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.UpdateAppointmentTypeInput, error) {
+			return ec.unmarshalNUpdateAppointmentTypeInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐUpdateAppointmentTypeInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -12526,6 +12635,29 @@ func (ec *executionContext) fieldContext_AppointmentType_disciplineMode(_ contex
 	return graphql.NewScalarFieldContext("AppointmentType", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _AppointmentType_ownerTenantId(ctx context.Context, field graphql.CollectedField, obj *db.BunAppointmentType) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AppointmentType_ownerTenantId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OwnerTenantID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AppointmentType_ownerTenantId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AppointmentType", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
 func (ec *executionContext) _AppointmentType_sortOrder(ctx context.Context, field graphql.CollectedField, obj *db.BunAppointmentType) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13186,6 +13318,52 @@ func (ec *executionContext) _BranchService_isOffered(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_BranchService_isOffered(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BranchService", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _BranchService_requiresProvider(ctx context.Context, field graphql.CollectedField, obj *model.BranchService) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchService_requiresProvider(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RequiresProvider, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchService_requiresProvider(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchService", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _BranchService_providerRoleNames(ctx context.Context, field graphql.CollectedField, obj *model.BranchService) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchService_providerRoleNames(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ProviderRoleNames, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchService_providerRoleNames(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchService", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
 func (ec *executionContext) _BranchSpecialHours_id(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchSpecialHours) (ret graphql.Marshaler) {
@@ -19192,6 +19370,50 @@ func (ec *executionContext) fieldContext_Mutation_createAppointmentType(ctx cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_updateAppointmentType(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateAppointmentType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateAppointmentType(ctx, fc.Args["id"].(string), fc.Args["input"].(model.UpdateAppointmentTypeInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db.BunAppointmentType) graphql.Marshaler {
+			return ec.marshalNAppointmentType2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunAppointmentType(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateAppointmentType(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AppointmentType(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateAppointmentType_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createTherapyDiscipline(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -19246,7 +19468,7 @@ func (ec *executionContext) _Mutation_setBranchService(ctx context.Context, fiel
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetBranchService(ctx, fc.Args["appointmentTypeId"].(string), fc.Args["disciplineId"].(*string), fc.Args["priceCents"].(int), fc.Args["isOffered"].(bool))
+			return ec.Resolvers.Mutation().SetBranchService(ctx, fc.Args["appointmentTypeId"].(string), fc.Args["disciplineId"].(*string), fc.Args["priceCents"].(int), fc.Args["isOffered"].(bool), fc.Args["requiresProvider"].(bool), fc.Args["providerRoleNames"].([]string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.BranchService) graphql.Marshaler {
@@ -23830,6 +24052,38 @@ func (ec *executionContext) _Query_appointmentTypes(ctx context.Context, field g
 	)
 }
 func (ec *executionContext) fieldContext_Query_appointmentTypes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AppointmentType(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_clinicServiceCatalog(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_clinicServiceCatalog(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().ClinicServiceCatalog(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db.BunAppointmentType) graphql.Marshaler {
+			return ec.marshalNAppointmentType2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunAppointmentTypeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_clinicServiceCatalog(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
@@ -31132,6 +31386,57 @@ func (ec *executionContext) unmarshalInputThreadUpdateInput(ctx context.Context,
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputUpdateAppointmentTypeInput(ctx context.Context, obj any) (model.UpdateAppointmentTypeInput, error) {
+	var it model.UpdateAppointmentTypeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "disciplineMode", "disciplineIds", "isActive"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "disciplineMode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("disciplineMode"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DisciplineMode = data
+		case "disciplineIds":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("disciplineIds"))
+			data, err := ec.unmarshalOID2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DisciplineIds = data
+		case "isActive":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isActive"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsActive = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputUpdateAssignmentInput(ctx context.Context, obj any) (model.UpdateAssignmentInput, error) {
 	var it model.UpdateAssignmentInput
 	if obj == nil {
@@ -32725,6 +33030,11 @@ func (ec *executionContext) _AppointmentType(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "ownerTenantId":
+			out.Values[i] = ec._AppointmentType_ownerTenantId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "sortOrder":
 			out.Values[i] = ec._AppointmentType_sortOrder(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -33225,6 +33535,16 @@ func (ec *executionContext) _BranchService(ctx context.Context, sel ast.Selectio
 			}
 		case "isOffered":
 			out.Values[i] = ec._BranchService_isOffered(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "requiresProvider":
+			out.Values[i] = ec._BranchService_requiresProvider(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "providerRoleNames":
+			out.Values[i] = ec._BranchService_providerRoleNames(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -35152,6 +35472,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "createAppointmentType":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createAppointmentType(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateAppointmentType":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateAppointmentType(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -37919,6 +38246,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_appointmentTypes(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "clinicServiceCatalog":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_clinicServiceCatalog(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -42005,6 +42354,11 @@ func (ec *executionContext) marshalNTopUpResult2ᚖgithubᚗcomᚋclinicmanager�
 		return graphql.Null
 	}
 	return ec._TopUpResult(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNUpdateAppointmentTypeInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐUpdateAppointmentTypeInput(ctx context.Context, v any) (model.UpdateAppointmentTypeInput, error) {
+	res, err := ec.unmarshalInputUpdateAppointmentTypeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNUpdateAssignmentInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐUpdateAssignmentInput(ctx context.Context, v any) (model.UpdateAssignmentInput, error) {

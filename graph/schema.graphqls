@@ -451,6 +451,8 @@ type AppointmentType {
   typicalDuration: String!
   schedulingNotes: String!
   disciplineMode: String!
+  # NULL ownerTenantId is a global catalog entry; non-NULL is clinic-local.
+  ownerTenantId: ID
   sortOrder: Int!
   isActive: Boolean!
   disciplines: [TherapyDiscipline!]!
@@ -504,6 +506,8 @@ type BranchService {
   disciplineId: ID
   priceCents: Int!
   isOffered: Boolean!
+  requiresProvider: Boolean!
+  providerRoleNames: [String!]!
 }
 
 type BranchPaymentSettings {
@@ -929,6 +933,15 @@ input CreateAppointmentTypeInput {
   disciplineIds: [ID!]!
 }
 
+# Only the fields that are sent are changed. Clinic staff may edit only
+# services this clinic owns; global catalog entries are read-only here.
+input UpdateAppointmentTypeInput {
+  name: String
+  disciplineMode: String
+  disciplineIds: [ID!]
+  isActive: Boolean
+}
+
 input CreateTherapyDisciplineInput {
   name: String!
 }
@@ -993,6 +1006,7 @@ type Query {
   appointment(id: ID!): Appointment
   appointments(filter: AppointmentsFilter!): [Appointment!]!
   appointmentTypes: [AppointmentType!]!
+  clinicServiceCatalog: [AppointmentType!]!
   therapyDisciplines: [TherapyDiscipline!]!
   scheduleException(id: ID!): ScheduleException
   scheduleExceptions(branch_id: ID, practitioner_id: ID): [ScheduleException!]!
@@ -1110,8 +1124,16 @@ type Mutation {
   registerPublicKey(public_key: String!): Boolean!
   createPaymentTopUp(patientId: ID!, amountCents: Int!, appointmentId: ID): TopUpResult!
   createAppointmentType(input: CreateAppointmentTypeInput!): AppointmentType!
+  updateAppointmentType(id: ID!, input: UpdateAppointmentTypeInput!): AppointmentType!
   createTherapyDiscipline(input: CreateTherapyDisciplineInput!): TherapyDiscipline!
-  setBranchService(appointmentTypeId: ID!, disciplineId: ID, priceCents: Int!, isOffered: Boolean!): BranchService!
+  setBranchService(
+    appointmentTypeId: ID!
+    disciplineId: ID
+    priceCents: Int!
+    isOffered: Boolean!
+    requiresProvider: Boolean!
+    providerRoleNames: [String!]!
+  ): BranchService!
   deleteBranchService(id: ID!, reason: String!): Boolean!
   setBranchPaymentMode(mode: String!): BranchPaymentSettings!
   holdAppointmentFunds(appointmentId: ID!, patientId: ID!, amountCents: Int!): Boolean!

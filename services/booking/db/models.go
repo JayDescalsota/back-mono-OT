@@ -169,8 +169,11 @@ type BunAppointmentType struct {
 	TypicalDuration string `bun:"typical_duration,notnull,default:''" json:"typicalDuration"`
 	SchedulingNotes string `bun:"scheduling_notes,notnull,default:''" json:"schedulingNotes"`
 	DisciplineMode  string `bun:"discipline_mode,notnull,default:'hidden'" json:"disciplineMode"`
-	SortOrder       int    `bun:"sort_order,notnull,default:0" json:"sortOrder"`
-	IsActive        bool   `bun:"is_active,notnull,default:true" json:"isActive"`
+	// OwnerTenantID is nil for global services shared by every clinic; a
+	// clinic-created service carries its tenant and stays private to it.
+	OwnerTenantID *string `bun:"owner_tenant_id" json:"ownerTenantId"`
+	SortOrder     int     `bun:"sort_order,notnull,default:0" json:"sortOrder"`
+	IsActive      bool    `bun:"is_active,notnull,default:true" json:"isActive"`
 
 	CreatedAt time.Time  `bun:"created_at" json:"-"`
 	UpdatedAt *time.Time `bun:"updated_at" json:"-"`

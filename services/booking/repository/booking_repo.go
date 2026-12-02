@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/clinicmanager/services/booking/db"
+	sharedctx "github.com/clinicmanager/shared/context"
 	shareddb "github.com/clinicmanager/shared/db"
 	"github.com/uptrace/bun"
 )
@@ -130,10 +131,30 @@ func (r *BookingRepository) ListBranchHours(ctx context.Context) ([]*db.BunBranc
 	return list, nil
 }
 
-// Appointment types are a global lookup shared by all branches.
-func (r *BookingRepository) ListAppointmentTypes(ctx context.Context) ([]*db.BunAppointmentType, error) {
+// Appointment types are a global lookup shared by all branches, plus the
+// services the caller's own clinic created (tenantID may be empty to list
+// globals only).
+func (r *BookingRepository) ListAppointmentTypes(ctx context.Context, tenantID string) ([]*db.BunAppointmentType, error) {
 	var list []*db.BunAppointmentType
-	err := r.alldb.NewSelect(ctx, &list).Where("is_active = true").Order("sort_order ASC").Scan(ctx)
+	q := r.alldb.NewSelect(ctx, &list).Where("is_active = true")
+	if tenantID == "" {
+		q = q.Where("owner_tenant_id IS NULL")
+	} else {
+		q = q.Where("(owner_tenant_id IS NULL OR owner_tenant_id = ?)", tenantID)
+	}
+	err := q.Order("sort_order ASC").Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (r *BookingRepository) ListClinicServiceCatalog(ctx context.Context, tenantID string) ([]*db.BunAppointmentType, error) {
+	var list []*db.BunAppointmentType
+	err := r.alldb.NewSelect(ctx, &list).
+		Where("owner_tenant_id = ?", tenantID).
+		Order("sort_order ASC").
+		Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +197,14 @@ func (r *BookingRepository) GetTherapyDisciplineByID(ctx context.Context, id str
 
 func (r *BookingRepository) GetAppointmentTypeByID(ctx context.Context, id string) (*db.BunAppointmentType, error) {
 	var m db.BunAppointmentType
-	err := r.alldb.NewSelect(ctx, &m).Where("id = ?", id).Scan(ctx)
+	tenantID := sharedctx.FromContext(ctx).TenantID
+	query := r.alldb.NewSelect(ctx, &m).Where("id = ?", id)
+	if tenantID == "" {
+		query = query.Where("owner_tenant_id IS NULL")
+	} else {
+		query = query.Where("(owner_tenant_id IS NULL OR owner_tenant_id = ?)", tenantID)
+	}
+	err := query.Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -186,9 +214,15 @@ func (r *BookingRepository) GetAppointmentTypeByID(ctx context.Context, id strin
 	return &m, nil
 }
 
-func (r *BookingRepository) AppointmentTypeCodeExists(ctx context.Context, code string) (bool, error) {
+func (r *BookingRepository) AppointmentTypeCodeExists(ctx context.Context, code, tenantID string) (bool, error) {
 	var m db.BunAppointmentType
-	err := r.alldb.NewSelect(ctx, &m).Where("code = ?", code).Limit(1).Scan(ctx)
+	query := r.alldb.NewSelect(ctx, &m).Where("code = ?", code)
+	if tenantID == "" {
+		query = query.Where("owner_tenant_id IS NULL")
+	} else {
+		query = query.Where("(owner_tenant_id IS NULL OR owner_tenant_id = ?)", tenantID)
+	}
+	err := query.Limit(1).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return false, nil
@@ -233,6 +267,123 @@ func (r *BookingRepository) CreateAppointmentType(ctx context.Context, appointme
 		}
 	}
 	return tx.Commit()
+}
+
+// UpdateAppointmentType writes the type row and, when disciplineIDs is not
+// nil, replaces its discipline links in the same transaction.
+func (r *BookingRepository) UpdateAppointmentType(
+	ctx context.Context,
+	appointmentType *db.BunAppointmentType,
+	disciplineIDs []string,
+	replaceDisciplines bool,
+) error {
+	tx, err := r.alldb.Raw().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.NewUpdate().Model(appointmentType).WherePK().Exec(ctx); err != nil {
+		return err
+	}
+	if replaceDisciplines {
+		if _, err := tx.NewDelete().
+			TableExpr("booking_appointment_type_disciplines").
+			Where("appointment_type_id = ?", appointmentType.ID).
+			Exec(ctx); err != nil {
+			return err
+		}
+		if len(disciplineIDs) > 0 {
+			links := make([]appointmentTypeDisciplineLink, len(disciplineIDs))
+			for i, disciplineID := range disciplineIDs {
+				links[i] = appointmentTypeDisciplineLink{
+					AppointmentTypeID: appointmentType.ID,
+					DisciplineID:      disciplineID,
+				}
+			}
+			if _, err := tx.NewInsert().Model(&links).Exec(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
+
+// BranchProviderRule is one branch's own answer to "who may provide this
+// service": the same catalog entry can need different roles at each branch.
+type BranchProviderRule struct {
+	RequiresProvider bool
+	RoleNames        []string
+}
+
+// GetBranchProviderRule returns the branch's own provider rule, or nil when
+// none is stored. Callers treat a missing rule as fail-closed: a provider is
+// required and no role qualifies.
+func (r *BookingRepository) GetBranchProviderRule(ctx context.Context, branchID, appointmentTypeID string) (*BranchProviderRule, error) {
+	var requires bool
+	err := r.alldb.Raw().NewSelect().
+		TableExpr("booking_branch_service_providers").
+		ColumnExpr("requires_provider").
+		Where("branch_id = ? AND appointment_type_id = ?", branchID, appointmentTypeID).
+		Scan(ctx, &requires)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var names []string
+	err = r.alldb.Raw().NewSelect().
+		TableExpr("booking_branch_service_provider_roles").
+		ColumnExpr("role_name").
+		Where("branch_id = ? AND appointment_type_id = ?", branchID, appointmentTypeID).
+		Order("role_name ASC").
+		Scan(ctx, &names)
+	if err != nil {
+		return nil, err
+	}
+	return &BranchProviderRule{RequiresProvider: requires, RoleNames: names}, nil
+}
+
+// SetBranchProviderRule replaces the branch override in one transaction.
+func (r *BookingRepository) SetBranchProviderRule(ctx context.Context, branchID, appointmentTypeID string, requires bool, roleNames []string) error {
+	tx, err := r.alldb.Raw().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.NewRaw(
+		`INSERT INTO booking_branch_service_providers (branch_id, appointment_type_id, requires_provider)
+		 VALUES (?, ?, ?)
+		 ON CONFLICT (branch_id, appointment_type_id) DO UPDATE SET requires_provider = EXCLUDED.requires_provider`,
+		branchID, appointmentTypeID, requires,
+	).Exec(ctx); err != nil {
+		return err
+	}
+	if _, err := tx.NewDelete().
+		TableExpr("booking_branch_service_provider_roles").
+		Where("branch_id = ? AND appointment_type_id = ?", branchID, appointmentTypeID).
+		Exec(ctx); err != nil {
+		return err
+	}
+	if len(roleNames) > 0 {
+		links := make([]branchProviderRoleLink, len(roleNames))
+		for i, name := range roleNames {
+			links[i] = branchProviderRoleLink{BranchID: branchID, AppointmentTypeID: appointmentTypeID, RoleName: name}
+		}
+		if _, err := tx.NewInsert().Model(&links).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+type branchProviderRoleLink struct {
+	bun.BaseModel     `bun:"table:booking_branch_service_provider_roles"`
+	BranchID          string `bun:"branch_id"`
+	AppointmentTypeID string `bun:"appointment_type_id"`
+	RoleName          string `bun:"role_name"`
 }
 
 type appointmentTypeDisciplineLink struct {

@@ -212,6 +212,48 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 	bookings := bookingservice.NewBookingService(repos.Bookings, redisClient)
 	bookings.Payments = payments
 	bookings.ServiceCatalogAuthorization = serviceManagementAuthorization
+	// A service names the roles that may provide it; those come from the
+	// branch's own tenant roles, and a staff member's live role comes from
+	// their assignment (booking_practitioner_branches.role is not kept in sync).
+	bookings.ProviderRoleNames = func(ctx context.Context) ([]string, error) {
+		scope := sharedCtx.FromContext(ctx)
+		if scope.BranchID == "" {
+			return nil, nil
+		}
+		roles, err := tenants.GetRolesByBranch(ctx, scope.BranchID)
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(roles))
+		for _, role := range roles {
+			if role == nil || !role.IsActive {
+				continue
+			}
+			names = append(names, role.Name)
+		}
+		return names, nil
+	}
+	bookings.PractitionerRoleNames = func(ctx context.Context, practitionerID string) ([]string, error) {
+		scope := sharedCtx.FromContext(ctx)
+		if practitionerID == "" || scope.UserID == "" || scope.TenantID == "" {
+			return nil, nil
+		}
+		assignments, err := tenants.GetAssignmentsByUser(ctx, practitionerID)
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(assignments))
+		for _, assignment := range assignments {
+			if assignment == nil || !assignment.IsActive || assignment.Role == nil {
+				continue
+			}
+			if assignment.Branch == nil || (scope.BranchID != "" && assignment.Branch.ID != scope.BranchID) {
+				continue
+			}
+			names = append(names, assignment.Role.Name)
+		}
+		return names, nil
+	}
 	bookings.BranchTimezone = func(ctx context.Context, branchID string) (string, error) {
 		branch, err := tenants.GetBranchByID(ctx, branchID)
 		if err != nil || branch == nil {

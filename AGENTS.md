@@ -10,8 +10,13 @@ Legacy exceptions (predate the rule, do not rename without asking):
 `patients`, `users`, `apps`, `modules`.
 
 ## Backend workflow
-- Rebuild + restart the app after any backend change:
-  `docker compose build app` then `docker compose up -d app` (workdir: `D:\Code\ot\back`).
+- Rebuild + restart the app only when the change must be reflected in the running
+  container (Go code, GraphQL schema/generated code, or migrations): `docker compose build app`
+  then `docker compose up -d app` (workdir: `D:\Code\ot\back`). Docs, comments,
+  tests, and frontend-only changes do not need a rebuild.
+- Do not run build, lint, or test suites after every task by default. Run only the
+  targeted checks needed to verify the change, and run the full suite when the scope
+  or risk justifies it.
 - Migrations live in `migrations/` (`NN_NN_name.up.sql` / `.down.sql`) and are
   tracked in `schema_migrations`. Keep one schema + one data migration per
   domain (`NN_01_*_init`, `NN_02_*_data`); fold follow-ups into them instead

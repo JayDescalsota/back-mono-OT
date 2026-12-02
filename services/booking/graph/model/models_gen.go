@@ -157,6 +157,13 @@ type ScheduleTemplateUpdateInput struct {
 	IsActive            *bool   `json:"is_active,omitempty"`
 }
 
+type UpdateAppointmentTypeInput struct {
+	Name           *string  `json:"name,omitempty"`
+	DisciplineMode *string  `json:"disciplineMode,omitempty"`
+	DisciplineIds  []string `json:"disciplineIds,omitempty"`
+	IsActive       *bool    `json:"isActive,omitempty"`
+}
+
 type SoapNoteInput struct {
 	Subjective *string `json:"subjective,omitempty"`
 	Objective  *string `json:"objective,omitempty"`

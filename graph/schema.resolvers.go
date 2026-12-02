@@ -995,14 +995,28 @@ func (r *mutationResolver) CreateAppointmentType(ctx context.Context, input mode
 	)
 }
 
+// UpdateAppointmentType is the resolver for the updateAppointmentType field.
+func (r *mutationResolver) UpdateAppointmentType(ctx context.Context, id string, input model.UpdateAppointmentTypeInput) (*db.BunAppointmentType, error) {
+	return r.BookingService.UpdateAppointmentType(ctx, id, bookingservice.UpdateAppointmentTypeRequest{
+		Name:           input.Name,
+		DisciplineMode: input.DisciplineMode,
+		DisciplineIDs:  input.DisciplineIds,
+		IsActive:       input.IsActive,
+	})
+}
+
 // CreateTherapyDiscipline is the resolver for the createTherapyDiscipline field.
 func (r *mutationResolver) CreateTherapyDiscipline(ctx context.Context, input model.CreateTherapyDisciplineInput) (*db.BunTherapyDiscipline, error) {
 	return r.BookingService.CreateTherapyDiscipline(ctx, input.Name)
 }
 
 // SetBranchService is the resolver for the setBranchService field.
-func (r *mutationResolver) SetBranchService(ctx context.Context, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool) (*model.BranchService, error) {
+func (r *mutationResolver) SetBranchService(ctx context.Context, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool, requiresProvider bool, providerRoleNames []string) (*model.BranchService, error) {
 	tc := sharedctx.FromContext(ctx)
+	rule, err := r.BookingService.SetBranchProviderRule(ctx, appointmentTypeID, requiresProvider, providerRoleNames)
+	if err != nil {
+		return nil, err
+	}
 	svc, err := r.PaymentService.SetBranchService(ctx, tc.TenantID, tc.BranchID, appointmentTypeID, disciplineID, priceCents, isOffered)
 	if err != nil {
 		return nil, err
@@ -1013,6 +1027,8 @@ func (r *mutationResolver) SetBranchService(ctx context.Context, appointmentType
 		DisciplineID:      svc.DisciplineID,
 		PriceCents:        svc.PriceCents,
 		IsOffered:         svc.IsOffered,
+		RequiresProvider:  rule.RequiresProvider,
+		ProviderRoleNames: rule.RoleNames,
 	}, nil
 }
 
@@ -1569,6 +1585,11 @@ func (r *queryResolver) AppointmentTypes(ctx context.Context) ([]*db.BunAppointm
 	return r.BookingService.ListAppointmentTypes(ctx)
 }
 
+// ClinicServiceCatalog is the resolver for the clinicServiceCatalog field.
+func (r *queryResolver) ClinicServiceCatalog(ctx context.Context) ([]*db.BunAppointmentType, error) {
+	return r.BookingService.ListClinicServiceCatalog(ctx)
+}
+
 // TherapyDisciplines is the resolver for the therapyDisciplines field.
 func (r *queryResolver) TherapyDisciplines(ctx context.Context) ([]*db.BunTherapyDiscipline, error) {
 	return r.BookingService.ListTherapyDisciplines(ctx)
@@ -1796,12 +1817,18 @@ func (r *queryResolver) BranchServices(ctx context.Context) ([]*model.BranchServ
 	}
 	out := make([]*model.BranchService, 0, len(services))
 	for _, s := range services {
+		rule, err := r.BookingService.GetBranchProviderRule(ctx, s.AppointmentTypeID)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, &model.BranchService{
 			ID:                s.ID,
 			AppointmentTypeID: s.AppointmentTypeID,
 			DisciplineID:      s.DisciplineID,
 			PriceCents:        s.PriceCents,
 			IsOffered:         s.IsOffered,
+			RequiresProvider:  rule.RequiresProvider,
+			ProviderRoleNames: rule.RoleNames,
 		})
 	}
 	return out, nil

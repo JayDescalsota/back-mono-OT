@@ -36,6 +36,12 @@ type BookingService struct {
 	BranchTimezone func(ctx context.Context, branchID string) (string, error)
 	// ServiceCatalogAuthorization is set in wiring to protect global catalog writes.
 	ServiceCatalogAuthorization func(ctx context.Context, action string) error
+	// ProviderRoleNames lists the role names the active branch can offer as
+	// service providers (its tenant roles). Nil skips catalog validation.
+	ProviderRoleNames func(ctx context.Context) ([]string, error)
+	// PractitionerRoleNames returns the live role names of one staff member in
+	// the active branch. Nil skips provider-role checks.
+	PractitionerRoleNames func(ctx context.Context, practitionerID string) ([]string, error)
 }
 
 // FundsLedger is the subset of the payment service that scheduling needs.
@@ -118,7 +124,11 @@ func (s *BookingService) ListBranchHours(ctx context.Context) ([]*db.BunBranchHo
 }
 
 func (s *BookingService) ListAppointmentTypes(ctx context.Context) ([]*db.BunAppointmentType, error) {
-	return s.BookingRepository.ListAppointmentTypes(ctx)
+	return s.BookingRepository.ListAppointmentTypes(ctx, sharedCtx.FromContext(ctx).TenantID)
+}
+
+func (s *BookingService) ListClinicServiceCatalog(ctx context.Context) ([]*db.BunAppointmentType, error) {
+	return s.BookingRepository.ListClinicServiceCatalog(ctx, sharedCtx.FromContext(ctx).TenantID)
 }
 
 func (s *BookingService) CreateAppointmentType(ctx context.Context, code, name, disciplineMode string, disciplineIDs []string) (*db.BunAppointmentType, error) {
@@ -155,8 +165,8 @@ func (s *BookingService) CreateAppointmentType(ctx context.Context, code, name, 
 	if disciplineMode == "hidden" && len(disciplineIDs) > 0 {
 		return nil, fmt.Errorf("disciplines can only be selected when discipline mode is required")
 	}
-
-	exists, err := s.BookingRepository.AppointmentTypeCodeExists(ctx, code)
+	tctx := sharedCtx.FromContext(ctx)
+	exists, err := s.BookingRepository.AppointmentTypeCodeExists(ctx, code, tctx.TenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +201,7 @@ func (s *BookingService) CreateAppointmentType(ctx context.Context, code, name, 
 		Code:           code,
 		Name:           name,
 		DisciplineMode: disciplineMode,
+		OwnerTenantID:  &tctx.TenantID,
 		SortOrder:      sortOrder,
 		IsActive:       true,
 		CreatedAt:      time.Now().UTC(),
@@ -199,6 +210,288 @@ func (s *BookingService) CreateAppointmentType(ctx context.Context, code, name, 
 		return nil, err
 	}
 	return appointmentType, nil
+}
+
+// UpdateAppointmentTypeRequest edits a clinic-owned catalog service. Nil
+// fields leave stored values unchanged; DisciplineIDs replaces the linked list
+// when present.
+type UpdateAppointmentTypeRequest struct {
+	Name           *string
+	DisciplineMode *string
+	IsActive       *bool
+	// A nil slice leaves the stored links alone; an empty slice clears them.
+	DisciplineIDs []string
+}
+
+// UpdateAppointmentType edits a catalog service's name, discipline setup, or
+// active state. The code stays fixed because branch service rows and templates
+// already reference it.
+func (s *BookingService) UpdateAppointmentType(ctx context.Context, id string, input UpdateAppointmentTypeRequest) (*db.BunAppointmentType, error) {
+	if s.ServiceCatalogAuthorization == nil {
+		return nil, fmt.Errorf("service catalog authorization is not configured")
+	}
+	if err := s.ServiceCatalogAuthorization(ctx, "write"); err != nil {
+		return nil, err
+	}
+
+	existing, err := s.BookingRepository.GetAppointmentTypeByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, fmt.Errorf("appointment type not found: %s", id)
+	}
+
+	name := existing.Name
+	if input.Name != nil {
+		name = strings.TrimSpace(*input.Name)
+		if name == "" {
+			return nil, fmt.Errorf("service name is required")
+		}
+		if utf8.RuneCountInString(name) > 120 {
+			return nil, fmt.Errorf("service name must be 120 characters or fewer")
+		}
+	}
+	disciplineMode := existing.DisciplineMode
+	if input.DisciplineMode != nil {
+		disciplineMode = strings.ToLower(strings.TrimSpace(*input.DisciplineMode))
+		if disciplineMode != "hidden" && disciplineMode != "required" {
+			return nil, fmt.Errorf("discipline mode must be hidden or required")
+		}
+	}
+
+	replaceDisciplines := input.DisciplineIDs != nil
+	disciplineIDs := []string(nil)
+	if replaceDisciplines {
+		disciplineIDs = input.DisciplineIDs
+	} else {
+		linked, err := s.BookingRepository.ListDisciplinesByType(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, discipline := range linked {
+			disciplineIDs = append(disciplineIDs, discipline.ID)
+		}
+	}
+	if err := s.validateAppointmentTypeDisciplines(ctx, disciplineMode, disciplineIDs); err != nil {
+		return nil, err
+	}
+
+	existing.Name = name
+	existing.DisciplineMode = disciplineMode
+	if input.IsActive != nil {
+		existing.IsActive = *input.IsActive
+	}
+	if existing.OwnerTenantID == nil || *existing.OwnerTenantID != sharedCtx.FromContext(ctx).TenantID {
+		return nil, fmt.Errorf("only clinic-local services can be edited here")
+	}
+	if err := s.BookingRepository.UpdateAppointmentType(ctx, existing, disciplineIDs, replaceDisciplines); err != nil {
+		return nil, err
+	}
+	return existing, nil
+}
+
+// validateAppointmentTypeDisciplines re-checks the discipline link rules that
+// CreateAppointmentType enforces.
+func (s *BookingService) validateAppointmentTypeDisciplines(ctx context.Context, disciplineMode string, disciplineIDs []string) error {
+	if disciplineMode == "required" && len(disciplineIDs) == 0 {
+		return fmt.Errorf("select at least one discipline for this service")
+	}
+	if disciplineMode == "hidden" && len(disciplineIDs) > 0 {
+		return fmt.Errorf("disciplines can only be selected when discipline mode is required")
+	}
+	for i, disciplineID := range disciplineIDs {
+		if _, err := uuid.Parse(disciplineID); err != nil {
+			return fmt.Errorf("invalid discipline ID %q", disciplineID)
+		}
+		for j := 0; j < i; j++ {
+			if disciplineIDs[j] == disciplineID {
+				return fmt.Errorf("discipline %q was selected more than once", disciplineID)
+			}
+		}
+		discipline, err := s.BookingRepository.GetTherapyDisciplineByID(ctx, disciplineID)
+		if err != nil {
+			return err
+		}
+		if discipline == nil || !discipline.IsActive {
+			return fmt.Errorf("active therapy discipline not found: %s", disciplineID)
+		}
+	}
+	return nil
+}
+
+// GetBranchProviderRule returns the branch's provider settings for one
+// catalog service. Missing settings fail closed: a required service with no
+// configured roles is not assignable until an admin configures it.
+func (s *BookingService) GetBranchProviderRule(ctx context.Context, appointmentTypeID string) (*repository.BranchProviderRule, error) {
+	branchID := sharedCtx.FromContext(ctx).BranchID
+	if branchID == "" {
+		return nil, fmt.Errorf("active branch is required to read service provider settings")
+	}
+	rule, err := s.BookingRepository.GetBranchProviderRule(ctx, branchID, appointmentTypeID)
+	if err != nil {
+		return nil, err
+	}
+	if rule == nil {
+		return &repository.BranchProviderRule{RequiresProvider: true}, nil
+	}
+	return rule, nil
+}
+
+// SetBranchProviderRule updates the provider requirement for a branch's
+// offering. Tenant role names are validated against the active branch so
+// catalog entries never carry branch-specific role references.
+func (s *BookingService) SetBranchProviderRule(ctx context.Context, appointmentTypeID string, requiresProvider bool, roleNames []string) (*repository.BranchProviderRule, error) {
+	if s.ServiceCatalogAuthorization == nil {
+		return nil, fmt.Errorf("service catalog authorization is not configured")
+	}
+	if err := s.ServiceCatalogAuthorization(ctx, "write"); err != nil {
+		return nil, err
+	}
+	typeRow, err := s.BookingRepository.GetAppointmentTypeByID(ctx, appointmentTypeID)
+	if err != nil {
+		return nil, err
+	}
+	if typeRow == nil {
+		return nil, fmt.Errorf("service not found")
+	}
+	roleNames, err = s.normalizeBranchProviderRoleNames(ctx, roleNames)
+	if err != nil {
+		return nil, err
+	}
+	if requiresProvider && len(roleNames) == 0 {
+		return nil, fmt.Errorf("select at least one provider role for this service")
+	}
+	if !requiresProvider {
+		roleNames = nil
+	}
+	branchID := sharedCtx.FromContext(ctx).BranchID
+	if branchID == "" {
+		return nil, fmt.Errorf("active branch is required to update service provider settings")
+	}
+	if err := s.BookingRepository.SetBranchProviderRule(ctx, branchID, appointmentTypeID, requiresProvider, roleNames); err != nil {
+		return nil, err
+	}
+	return &repository.BranchProviderRule{RequiresProvider: requiresProvider, RoleNames: roleNames}, nil
+}
+
+func (s *BookingService) normalizeBranchProviderRoleNames(ctx context.Context, names []string) ([]string, error) {
+	seen := make(map[string]bool, len(names))
+	out := make([]string, 0, len(names))
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	if len(out) > 12 {
+		return nil, fmt.Errorf("a service can list at most 12 provider roles")
+	}
+	if len(out) == 0 || s.ProviderRoleNames == nil {
+		return out, nil
+	}
+	available, err := s.ProviderRoleNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	known := make(map[string]bool, len(available))
+	for _, name := range available {
+		known[name] = true
+	}
+	for _, name := range out {
+		if !known[name] {
+			return nil, fmt.Errorf("unknown role for this branch: %s", name)
+		}
+	}
+	return out, nil
+}
+
+// PractitionerMayProvide reads the branch-specific rule, then checks the
+// staff member's live assignment roles. Empty role rules fail closed.
+func (s *BookingService) PractitionerMayProvide(ctx context.Context, appointmentTypeID, practitionerID string) (bool, error) {
+	if appointmentTypeID == "" {
+		return true, nil
+	}
+	rule, err := s.GetBranchProviderRule(ctx, appointmentTypeID)
+	if err != nil {
+		return false, err
+	}
+	if !rule.RequiresProvider {
+		return true, nil
+	}
+	if len(rule.RoleNames) == 0 || practitionerID == "" {
+		return false, nil
+	}
+	if s.PractitionerRoleNames == nil {
+		// No live role source wired (unit tests): trust the caller.
+		return true, nil
+	}
+	held, err := s.PractitionerRoleNames(ctx, practitionerID)
+	if err != nil {
+		return false, err
+	}
+	return roleNameMatches(rule.RoleNames, held), nil
+}
+
+func roleNameMatches(allowed, held []string) bool {
+	if len(allowed) == 0 || len(held) == 0 {
+		return false
+	}
+	heldSet := make(map[string]struct{}, len(held))
+	for _, name := range held {
+		heldSet[name] = struct{}{}
+	}
+	for _, name := range allowed {
+		if _, ok := heldSet[name]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// validatePractitionerRole rejects a provider the service does not allow. An
+// empty practitionerID is allowed: bookings may stay unassigned and be given a
+// therapist later.
+func (s *BookingService) validatePractitionerRole(ctx context.Context, appointmentTypeID, practitionerID string) error {
+	if practitionerID == "" {
+		return nil
+	}
+	allowed, err := s.PractitionerMayProvide(ctx, appointmentTypeID, practitionerID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return fmt.Errorf("the selected practitioner does not have a role that provides this service")
+	}
+	return nil
+}
+
+// validateProviderAssignment is stricter than validatePractitionerRole:
+// requiresProvider=false means the appointment must not be assigned to any
+// practitioner. Use it when a client is changing/creating an assignment.
+func (s *BookingService) validateProviderAssignment(ctx context.Context, appointmentTypeID, practitionerID string) error {
+	if practitionerID == "" || appointmentTypeID == "" {
+		return nil
+	}
+	rule, err := s.GetBranchProviderRule(ctx, appointmentTypeID)
+	if err != nil {
+		return err
+	}
+	if !rule.RequiresProvider {
+		return fmt.Errorf("this service does not require a practitioner")
+	}
+	return s.validatePractitionerRole(ctx, appointmentTypeID, practitionerID)
+}
+
+// validatePractitionerForAppointment is the variant used when only the
+// appointment ID is known (update / reschedule paths).
+func (s *BookingService) validatePractitionerForAppointmentType(ctx context.Context, appointmentTypeID *string, practitionerID string) error {
+	if appointmentTypeID == nil {
+		return nil
+	}
+	return s.validateProviderAssignment(ctx, *appointmentTypeID, practitionerID)
 }
 
 func (s *BookingService) ListTherapyDisciplines(ctx context.Context) ([]*db.BunTherapyDiscipline, error) {
@@ -936,7 +1229,7 @@ func (s *BookingService) GetPractitionerHours(ctx context.Context, practitionerI
 
 // SetPractitionerHours replaces a practitioner's weekly schedule with one
 // row per given weekday. Passing no days clears the schedule, which means
-// "no personal limit" and leaves the branch hours in charge.
+// "no working days" — the practitioner cannot be booked at all.
 func (s *BookingService) SetPractitionerHours(ctx context.Context, practitionerID string, days []model.PractitionerDayInput) ([]*db.BunPractitionerAvailability, error) {
 	tctx := sharedCtx.FromContext(ctx)
 
@@ -996,8 +1289,9 @@ func (s *BookingService) SetPractitionerHours(ctx context.Context, practitionerI
 }
 
 // validateWithinPractitionerHours rejects appointments outside a
-// practitioner's own working schedule. Practitioners without a schedule are
-// limited only by the branch hours.
+// practitioner's own working schedule. A practitioner with no working days on
+// file is not bookable at all — Staff Directory shows those days as "Day off",
+// and "Unscheduled days cannot be booked with this staff member".
 func (s *BookingService) validateWithinPractitionerHours(ctx context.Context, branchID, practitionerID string, startAt, endAt time.Time) error {
 	if practitionerID == "" {
 		return nil
@@ -1011,9 +1305,6 @@ func (s *BookingService) validateWithinPractitionerHours(ctx context.Context, br
 		if row.IsActive && row.Status == "ACTIVE" && !row.AvailableFrom.IsZero() && !row.AvailableTo.IsZero() && row.RecurrenceRule != "" {
 			active = append(active, row)
 		}
-	}
-	if len(active) == 0 {
-		return nil
 	}
 
 	loc := s.branchLocation(ctx, branchID)
@@ -1364,6 +1655,8 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 	if err := s.validateWithinPractitionerHours(ctx, tctx.BranchID, ptrStr(practitionerID), startAt, endAt); err != nil {
 		return nil, err
 	}
+	// The provider role check needs the chosen service, so it runs after the
+	// appointment type is resolved below.
 
 	notes := ""
 	if input.Note != nil {
@@ -1382,6 +1675,10 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 		}
 		selectedAppointmentType = t
 		appointmentTypeID = &t.ID
+		// A service may only be provided by staff holding one of its roles.
+		if err := s.validateProviderAssignment(ctx, t.ID, ptrStr(practitionerID)); err != nil {
+			return nil, err
+		}
 	}
 
 	var disciplineID *string
@@ -1491,6 +1788,10 @@ func (s *BookingService) UpdateAppointment(ctx context.Context, id string, input
 			); err != nil {
 				return nil, err
 			}
+			// The service decides which roles may provide it.
+			if err := s.validatePractitionerForAppointmentType(ctx, existing.AppointmentTypeID, *input.PractitionerID); err != nil {
+				return nil, err
+			}
 			existing.PractitionerID = input.PractitionerID
 		}
 	}
@@ -1535,8 +1836,27 @@ func (s *BookingService) StartAppointment(ctx context.Context, id string, goalID
 	if existing.Status != "CONFIRMED" {
 		return nil, fmt.Errorf("cannot start appointment in status %s", existing.Status)
 	}
+	branchCtx := sharedCtx.SetBranchID(ctx, existing.BranchID)
 	if existing.PractitionerID == nil || *existing.PractitionerID == "" {
-		return nil, fmt.Errorf("assign a practitioner before starting this appointment")
+		// Services that need no provider start unassigned; everything else
+		// (including bookings without a service type) still needs a therapist.
+		requiresProvider := true
+		if existing.AppointmentTypeID != nil && *existing.AppointmentTypeID != "" {
+			rule, err := s.GetBranchProviderRule(branchCtx, *existing.AppointmentTypeID)
+			if err != nil {
+				return nil, err
+			}
+			if rule != nil {
+				requiresProvider = rule.RequiresProvider
+			}
+		}
+		if requiresProvider {
+			return nil, fmt.Errorf("assign a practitioner before starting this appointment")
+		}
+	} else if err := s.validatePractitionerRole(branchCtx, ptrStr(existing.AppointmentTypeID), *existing.PractitionerID); err != nil {
+		// Role assignments can change after the booking was made. Revalidate at
+		// start so a stale appointment cannot bypass the service's provider rule.
+		return nil, err
 	}
 	location := s.branchLocation(ctx, existing.BranchID)
 	now := time.Now().In(location)
@@ -1662,6 +1982,13 @@ func (s *BookingService) RescheduleAppointment(ctx context.Context, id string, i
 	}
 	if err := s.validateWithinPractitionerHours(ctx, existing.BranchID, practitionerForCheck, startAt, endAt); err != nil {
 		return nil, err
+	}
+	// Explicitly choosing a new provider is subject to the service's provider
+	// role restriction. An unchanged legacy assignment is left intact.
+	if input.PractitionerID != nil && *input.PractitionerID != "" {
+		if err := s.validatePractitionerForAppointmentType(ctx, existing.AppointmentTypeID, practitionerForCheck); err != nil {
+			return nil, err
+		}
 	}
 
 	now := time.Now()
