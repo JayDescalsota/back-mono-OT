@@ -652,6 +652,36 @@ func (r *mutationResolver) UpdatePatient(ctx context.Context, id string, input m
 	return r.Resolver.PatientService.UpdatePatient(ctx, id, mustToSvc[patientmodel.PatientUpdateInput](input))
 }
 
+// AddPatientVital is the resolver for the addPatientVital field.
+func (r *mutationResolver) AddPatientVital(ctx context.Context, patientID string, input model.PatientVitalInput) (*model.PatientVital, error) {
+	var recordedAt time.Time
+	if input.RecordedAt != nil && *input.RecordedAt != "" {
+		parsed, err := time.Parse(time.RFC3339, *input.RecordedAt)
+		if err != nil {
+			return nil, fmt.Errorf("invalid recordedAt: %w", err)
+		}
+		recordedAt = parsed
+	}
+	unit := ""
+	if input.Unit != nil {
+		unit = *input.Unit
+	}
+	vital, err := r.PatientService.AddPatientVital(ctx, patientID, input.Type, input.Value, unit, recordedAt)
+	if err != nil {
+		return nil, err
+	}
+	return toVitalModel(vital), nil
+}
+
+// UpdatePatientVital is the resolver for the updatePatientVital field.
+func (r *mutationResolver) UpdatePatientVital(ctx context.Context, id string, input model.PatientVitalUpdateInput) (*model.PatientVital, error) {
+	vital, err := r.PatientService.UpdatePatientVital(ctx, id, input.Value)
+	if err != nil {
+		return nil, err
+	}
+	return toVitalModel(vital), nil
+}
+
 // CreatePatientAddress is the resolver for the createPatientAddress field.
 func (r *mutationResolver) CreatePatientAddress(ctx context.Context, patientID string, input model.PatientAddressInput) (*db1.BunPatientAddress, error) {
 	return r.Resolver.PatientService.CreatePatientAddress(ctx, patientID, mustToSvc[patientmodel.PatientAddressInput](input))
@@ -1540,6 +1570,23 @@ func (r *queryResolver) PatientsForMessaging(ctx context.Context, search string,
 		l = *limit
 	}
 	return r.Resolver.PatientService.SearchPatientsForMessaging(ctx, search, l)
+}
+
+// PatientVitals is the resolver for the patientVitals field.
+func (r *queryResolver) PatientVitals(ctx context.Context, patientID string, limit *int) ([]*model.PatientVital, error) {
+	lim := 50
+	if limit != nil && *limit > 0 {
+		lim = *limit
+	}
+	rows, err := r.PatientService.ListPatientVitals(ctx, patientID, lim)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.PatientVital, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toVitalModel(row))
+	}
+	return out, nil
 }
 
 // Guardian is the resolver for the guardian field.

@@ -304,6 +304,28 @@ type PatientUpdateInput struct {
 	Weight      *string `json:"weight,omitempty"`
 }
 
+type PatientVital struct {
+	ID         string  `json:"id"`
+	PatientID  string  `json:"patientId"`
+	Type       string  `json:"type"`
+	Value      string  `json:"value"`
+	Unit       string  `json:"unit"`
+	RecordedAt string  `json:"recordedAt"`
+	UpdatedAt  *string `json:"updatedAt,omitempty"`
+	UpdatedBy  *string `json:"updatedBy,omitempty"`
+}
+
+type PatientVitalInput struct {
+	Type       string  `json:"type"`
+	Value      string  `json:"value"`
+	Unit       *string `json:"unit,omitempty"`
+	RecordedAt *string `json:"recordedAt,omitempty"`
+}
+
+type PatientVitalUpdateInput struct {
+	Value string `json:"value"`
+}
+
 type PatientsFilter struct {
 	Filter     []*PatientFilter     `json:"filter,omitempty"`
 	Pagination []*PatientPagination `json:"pagination,omitempty"`

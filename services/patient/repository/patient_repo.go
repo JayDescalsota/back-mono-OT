@@ -105,6 +105,64 @@ func (r *PatientRepository) UpdatePatient(ctx context.Context, patient *db.BunPa
 	return err
 }
 
+func (r *PatientRepository) CreatePatientVital(ctx context.Context, v *db.BunPatientVital) error {
+	_, err := r.tenantdb.NewInsert(v).Exec(ctx)
+	return err
+}
+
+func (r *PatientRepository) FindPatientVitalByID(ctx context.Context, id string) (*db.BunPatientVital, error) {
+	var v db.BunPatientVital
+	err := r.tenantdb.NewSelect(ctx, &v).Where("id = ?", id).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &v, nil
+}
+
+func (r *PatientRepository) UpdatePatientVital(ctx context.Context, v *db.BunPatientVital) error {
+	_, err := r.tenantdb.NewUpdate(ctx, v).
+		Set("value = ?", v.Value).
+		Set("unit = ?", v.Unit).
+		Set("updated_at = ?", v.UpdatedAt).
+		Set("updated_by = ?", v.UpdatedBy).
+		Where("id = ?", v.ID).
+		Exec(ctx)
+	return err
+}
+
+func (r *PatientRepository) LatestPatientVital(ctx context.Context, patientID, vitalType string) (*db.BunPatientVital, error) {
+	var v db.BunPatientVital
+	err := r.tenantdb.NewSelect(ctx, &v).
+		Where("patient_id = ? AND type = ?", patientID, vitalType).
+		Order("recorded_at DESC").
+		Limit(1).
+		Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &v, nil
+}
+
+func (r *PatientRepository) ListPatientVitals(ctx context.Context, patientID string, limit int) ([]*db.BunPatientVital, error) {
+	var out []*db.BunPatientVital
+	q := r.tenantdb.NewSelect(ctx, &out).
+		Where("patient_id = ?", patientID).
+		Order("recorded_at DESC")
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+	if err := q.Scan(ctx); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (r *PatientRepository) FindPatientAddress(ctx context.Context, patientID string) (*db.BunPatientAddress, error) {
 	var address db.BunPatientAddress
 	err := r.db.NewSelect(ctx, &address).Where("patient_id = ?", patientID).Scan(ctx)

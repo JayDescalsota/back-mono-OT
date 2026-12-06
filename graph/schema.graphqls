@@ -254,6 +254,28 @@ type Patient {
   goals: [Goal!]!
 }
 
+type PatientVital {
+  id: ID!
+  patientId: ID!
+  type: String!
+  value: String!
+  unit: String!
+  recordedAt: DateTime!
+  updatedAt: DateTime
+  updatedBy: String
+}
+
+input PatientVitalUpdateInput {
+  value: String!
+}
+
+input PatientVitalInput {
+  type: String!
+  value: String!
+  unit: String
+  recordedAt: DateTime
+}
+
 type Goal {
   id: ID!
   patientId: ID!
@@ -1035,6 +1057,7 @@ type Query {
   patients(filter: PatientsFilter): [Patient!]!
   patientsByIds(ids: [ID!]!): [Patient!]!
   patientsForMessaging(search: String!, limit: Int = 10): [Patient!]!
+  patientVitals(patientId: ID!, limit: Int = 50): [PatientVital!]!
   guardian(id: ID!): Guardian
   branchHour(id: ID!): BranchHours
   branchHours(branch_id: ID): [BranchHours!]!
@@ -1117,6 +1140,8 @@ type Mutation {
   sendAccountInvite(userId: ID!): Boolean!
   createPatient(input: PatientInput!): Patient!
   updatePatient(id: ID!, input: PatientUpdateInput!): Patient!
+  addPatientVital(patientId: ID!, input: PatientVitalInput!): PatientVital!
+  updatePatientVital(id: ID!, input: PatientVitalUpdateInput!): PatientVital!
   createPatientAddress(patientId: ID!, input: PatientAddressInput!): PatientAddress!
   updatePatientAddress(id: ID!, input: PatientAddressInput!): PatientAddress!
   deletePatient(id: ID!): Patient!

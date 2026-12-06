@@ -357,6 +357,7 @@ type ComplexityRoot struct {
 		AcceptInvite                   func(childComplexity int, token string, name string, password string) int
 		AddParticipant                 func(childComplexity int, input model.ParticipantInput) int
 		AddPatientGuardian             func(childComplexity int, patientID string, guardianID string, relationship string) int
+		AddPatientVital                func(childComplexity int, patientID string, input model.PatientVitalInput) int
 		ArchiveFormTemplate            func(childComplexity int, id string) int
 		AssignUserToBranch             func(childComplexity int, userID string, branchID string, roleID string) int
 		CancelAppointment              func(childComplexity int, id string, input model.CancelAppointmentInput) int
@@ -450,6 +451,7 @@ type ComplexityRoot struct {
 		UpdatePatient                  func(childComplexity int, id string, input model.PatientUpdateInput) int
 		UpdatePatientAddress           func(childComplexity int, id string, input model.PatientAddressInput) int
 		UpdatePatientGuardian          func(childComplexity int, patientID string, guardianID string, relationship string) int
+		UpdatePatientVital             func(childComplexity int, id string, input model.PatientVitalUpdateInput) int
 		UpdatePractitionerAvailability func(childComplexity int, id string, input model.PractitionerAvailabilityUpdateInput) int
 		UpdatePractitionerSpecialHours func(childComplexity int, id string, input model.PractitionerSpecialHoursInput) int
 		UpdateScheduleTemplate         func(childComplexity int, id string, input model.ScheduleTemplateUpdateInput) int
@@ -522,6 +524,17 @@ type ComplexityRoot struct {
 	PatientTags struct {
 		ID   func(childComplexity int) int
 		Name func(childComplexity int) int
+	}
+
+	PatientVital struct {
+		ID         func(childComplexity int) int
+		PatientID  func(childComplexity int) int
+		RecordedAt func(childComplexity int) int
+		Type       func(childComplexity int) int
+		Unit       func(childComplexity int) int
+		UpdatedAt  func(childComplexity int) int
+		UpdatedBy  func(childComplexity int) int
+		Value      func(childComplexity int) int
 	}
 
 	PaymentBill struct {
@@ -656,6 +669,7 @@ type ComplexityRoot struct {
 		Participants                     func(childComplexity int, threadID string) int
 		Patient                          func(childComplexity int, id string) int
 		PatientBills                     func(childComplexity int, patientID string, limit *int) int
+		PatientVitals                    func(childComplexity int, patientID string, limit *int) int
 		Patients                         func(childComplexity int, filter *model.PatientsFilter) int
 		PatientsByIds                    func(childComplexity int, ids []string) int
 		PatientsForMessaging             func(childComplexity int, search string, limit *int) int
@@ -962,6 +976,8 @@ type MutationResolver interface {
 	SendAccountInvite(ctx context.Context, userID string) (bool, error)
 	CreatePatient(ctx context.Context, input model.PatientInput) (*db1.BunPatients, error)
 	UpdatePatient(ctx context.Context, id string, input model.PatientUpdateInput) (*db1.BunPatients, error)
+	AddPatientVital(ctx context.Context, patientID string, input model.PatientVitalInput) (*model.PatientVital, error)
+	UpdatePatientVital(ctx context.Context, id string, input model.PatientVitalUpdateInput) (*model.PatientVital, error)
 	CreatePatientAddress(ctx context.Context, patientID string, input model.PatientAddressInput) (*db1.BunPatientAddress, error)
 	UpdatePatientAddress(ctx context.Context, id string, input model.PatientAddressInput) (*db1.BunPatientAddress, error)
 	DeletePatient(ctx context.Context, id string) (*db1.BunPatients, error)
@@ -1104,6 +1120,7 @@ type QueryResolver interface {
 	Patients(ctx context.Context, filter *model.PatientsFilter) ([]*db1.BunPatients, error)
 	PatientsByIds(ctx context.Context, ids []string) ([]*db1.BunPatients, error)
 	PatientsForMessaging(ctx context.Context, search string, limit *int) ([]*db1.BunPatients, error)
+	PatientVitals(ctx context.Context, patientID string, limit *int) ([]*model.PatientVital, error)
 	Guardian(ctx context.Context, id string) (*db1.BunGuardians, error)
 	BranchHour(ctx context.Context, id string) (*db.BunBranchHours, error)
 	BranchHours(ctx context.Context, branchID *string) ([]*db.BunBranchHours, error)
@@ -2552,6 +2569,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AddPatientGuardian(childComplexity, args["patientId"].(string), args["guardianId"].(string), args["relationship"].(string)), true
+	case "Mutation.addPatientVital":
+		if e.ComplexityRoot.Mutation.AddPatientVital == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_addPatientVital_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AddPatientVital(childComplexity, args["patientId"].(string), args["input"].(model.PatientVitalInput)), true
 	case "Mutation.archiveFormTemplate":
 		if e.ComplexityRoot.Mutation.ArchiveFormTemplate == nil {
 			break
@@ -3570,6 +3598,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdatePatientGuardian(childComplexity, args["patientId"].(string), args["guardianId"].(string), args["relationship"].(string)), true
+	case "Mutation.updatePatientVital":
+		if e.ComplexityRoot.Mutation.UpdatePatientVital == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updatePatientVital_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdatePatientVital(childComplexity, args["id"].(string), args["input"].(model.PatientVitalUpdateInput)), true
 	case "Mutation.updatePractitionerAvailability":
 		if e.ComplexityRoot.Mutation.UpdatePractitionerAvailability == nil {
 			break
@@ -3955,6 +3994,55 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PatientTags.Name(childComplexity), true
+
+	case "PatientVital.id":
+		if e.ComplexityRoot.PatientVital.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PatientVital.ID(childComplexity), true
+	case "PatientVital.patientId":
+		if e.ComplexityRoot.PatientVital.PatientID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PatientVital.PatientID(childComplexity), true
+	case "PatientVital.recordedAt":
+		if e.ComplexityRoot.PatientVital.RecordedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PatientVital.RecordedAt(childComplexity), true
+	case "PatientVital.type":
+		if e.ComplexityRoot.PatientVital.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PatientVital.Type(childComplexity), true
+	case "PatientVital.unit":
+		if e.ComplexityRoot.PatientVital.Unit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PatientVital.Unit(childComplexity), true
+	case "PatientVital.updatedAt":
+		if e.ComplexityRoot.PatientVital.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PatientVital.UpdatedAt(childComplexity), true
+	case "PatientVital.updatedBy":
+		if e.ComplexityRoot.PatientVital.UpdatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PatientVital.UpdatedBy(childComplexity), true
+	case "PatientVital.value":
+		if e.ComplexityRoot.PatientVital.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PatientVital.Value(childComplexity), true
 
 	case "PaymentBill.amountCents":
 		if e.ComplexityRoot.PaymentBill.AmountCents == nil {
@@ -4749,6 +4837,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.PatientBills(childComplexity, args["patientId"].(string), args["limit"].(*int)), true
+	case "Query.patientVitals":
+		if e.ComplexityRoot.Query.PatientVitals == nil {
+			break
+		}
+
+		args, err := ec.field_Query_patientVitals_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PatientVitals(childComplexity, args["patientId"].(string), args["limit"].(*int)), true
 	case "Query.patients":
 		if e.ComplexityRoot.Query.Patients == nil {
 			break
@@ -5858,6 +5957,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputPatientInput,
 		ec.unmarshalInputPatientPagination,
 		ec.unmarshalInputPatientUpdateInput,
+		ec.unmarshalInputPatientVitalInput,
+		ec.unmarshalInputPatientVitalUpdateInput,
 		ec.unmarshalInputPatientsFilter,
 		ec.unmarshalInputPractitionerAvailabilityInput,
 		ec.unmarshalInputPractitionerAvailabilityUpdateInput,
@@ -6208,6 +6309,28 @@ type Patient {
   tag: [PatientTags!]!
   guardian: [Guardian!]!
   goals: [Goal!]!
+}
+
+type PatientVital {
+  id: ID!
+  patientId: ID!
+  type: String!
+  value: String!
+  unit: String!
+  recordedAt: DateTime!
+  updatedAt: DateTime
+  updatedBy: String
+}
+
+input PatientVitalUpdateInput {
+  value: String!
+}
+
+input PatientVitalInput {
+  type: String!
+  value: String!
+  unit: String
+  recordedAt: DateTime
 }
 
 type Goal {
@@ -6991,6 +7114,7 @@ type Query {
   patients(filter: PatientsFilter): [Patient!]!
   patientsByIds(ids: [ID!]!): [Patient!]!
   patientsForMessaging(search: String!, limit: Int = 10): [Patient!]!
+  patientVitals(patientId: ID!, limit: Int = 50): [PatientVital!]!
   guardian(id: ID!): Guardian
   branchHour(id: ID!): BranchHours
   branchHours(branch_id: ID): [BranchHours!]!
@@ -7073,6 +7197,8 @@ type Mutation {
   sendAccountInvite(userId: ID!): Boolean!
   createPatient(input: PatientInput!): Patient!
   updatePatient(id: ID!, input: PatientUpdateInput!): Patient!
+  addPatientVital(patientId: ID!, input: PatientVitalInput!): PatientVital!
+  updatePatientVital(id: ID!, input: PatientVitalUpdateInput!): PatientVital!
   createPatientAddress(patientId: ID!, input: PatientAddressInput!): PatientAddress!
   updatePatientAddress(id: ID!, input: PatientAddressInput!): PatientAddress!
   deletePatient(id: ID!): Patient!
@@ -7868,6 +7994,28 @@ func (ec *executionContext) childFields_PatientTags(ctx context.Context, field g
 	return nil, fmt.Errorf("no field named %q was found under type PatientTags", field.Name)
 }
 
+func (ec *executionContext) childFields_PatientVital(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_PatientVital_id(ctx, field)
+	case "patientId":
+		return ec.fieldContext_PatientVital_patientId(ctx, field)
+	case "type":
+		return ec.fieldContext_PatientVital_type(ctx, field)
+	case "value":
+		return ec.fieldContext_PatientVital_value(ctx, field)
+	case "unit":
+		return ec.fieldContext_PatientVital_unit(ctx, field)
+	case "recordedAt":
+		return ec.fieldContext_PatientVital_recordedAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_PatientVital_updatedAt(ctx, field)
+	case "updatedBy":
+		return ec.fieldContext_PatientVital_updatedBy(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PatientVital", field.Name)
+}
+
 func (ec *executionContext) childFields_PaymentBill(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -8521,6 +8669,28 @@ func (ec *executionContext) field_Mutation_addPatientGuardian_args(ctx context.C
 		return nil, err
 	}
 	args["relationship"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_addPatientVital_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "patientId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["patientId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.PatientVitalInput, error) {
+			return ec.unmarshalNPatientVitalInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVitalInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
 	return args, nil
 }
 
@@ -10182,6 +10352,28 @@ func (ec *executionContext) field_Mutation_updatePatientGuardian_args(ctx contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_updatePatientVital_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.PatientVitalUpdateInput, error) {
+			return ec.unmarshalNPatientVitalUpdateInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVitalUpdateInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_updatePatient_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -10799,6 +10991,28 @@ func (ec *executionContext) field_Query_participants_args(ctx context.Context, r
 }
 
 func (ec *executionContext) field_Query_patientBills_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "patientId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["patientId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_patientVitals_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "patientId",
@@ -17953,6 +18167,94 @@ func (ec *executionContext) fieldContext_Mutation_updatePatient(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_addPatientVital(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_addPatientVital(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AddPatientVital(ctx, fc.Args["patientId"].(string), fc.Args["input"].(model.PatientVitalInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.PatientVital) graphql.Marshaler {
+			return ec.marshalNPatientVital2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVital(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_addPatientVital(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PatientVital(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_addPatientVital_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updatePatientVital(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updatePatientVital(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdatePatientVital(ctx, fc.Args["id"].(string), fc.Args["input"].(model.PatientVitalUpdateInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.PatientVital) graphql.Marshaler {
+			return ec.marshalNPatientVital2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVital(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updatePatientVital(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PatientVital(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updatePatientVital_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createPatientAddress(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -22213,6 +22515,190 @@ func (ec *executionContext) fieldContext_PatientTags_name(_ context.Context, fie
 	return graphql.NewScalarFieldContext("PatientTags", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _PatientVital_id(ctx context.Context, field graphql.CollectedField, obj *model.PatientVital) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PatientVital_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PatientVital_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PatientVital", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _PatientVital_patientId(ctx context.Context, field graphql.CollectedField, obj *model.PatientVital) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PatientVital_patientId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PatientID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PatientVital_patientId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PatientVital", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _PatientVital_type(ctx context.Context, field graphql.CollectedField, obj *model.PatientVital) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PatientVital_type(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Type, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PatientVital_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PatientVital", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PatientVital_value(ctx context.Context, field graphql.CollectedField, obj *model.PatientVital) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PatientVital_value(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Value, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PatientVital_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PatientVital", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PatientVital_unit(ctx context.Context, field graphql.CollectedField, obj *model.PatientVital) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PatientVital_unit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Unit, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PatientVital_unit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PatientVital", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PatientVital_recordedAt(ctx context.Context, field graphql.CollectedField, obj *model.PatientVital) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PatientVital_recordedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RecordedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNDateTime2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PatientVital_recordedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PatientVital", field, false, false, errors.New("field of type DateTime does not have child fields"))
+}
+
+func (ec *executionContext) _PatientVital_updatedAt(ctx context.Context, field graphql.CollectedField, obj *model.PatientVital) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PatientVital_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalODateTime2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PatientVital_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PatientVital", field, false, false, errors.New("field of type DateTime does not have child fields"))
+}
+
+func (ec *executionContext) _PatientVital_updatedBy(ctx context.Context, field graphql.CollectedField, obj *model.PatientVital) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PatientVital_updatedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PatientVital_updatedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PatientVital", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _PaymentBill_id(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -24930,6 +25416,50 @@ func (ec *executionContext) fieldContext_Query_patientsForMessaging(ctx context.
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_patientsForMessaging_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_patientVitals(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_patientVitals(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PatientVitals(ctx, fc.Args["patientId"].(string), fc.Args["limit"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.PatientVital) graphql.Marshaler {
+			return ec.marshalNPatientVital2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVitalᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_patientVitals(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PatientVital(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_patientVitals_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -32465,6 +32995,87 @@ func (ec *executionContext) unmarshalInputPatientUpdateInput(ctx context.Context
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputPatientVitalInput(ctx context.Context, obj any) (model.PatientVitalInput, error) {
+	var it model.PatientVitalInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"type", "value", "unit", "recordedAt"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "type":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("type"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Type = data
+		case "value":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("value"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Value = data
+		case "unit":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("unit"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Unit = data
+		case "recordedAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recordedAt"))
+			data, err := ec.unmarshalODateTime2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RecordedAt = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputPatientVitalUpdateInput(ctx context.Context, obj any) (model.PatientVitalUpdateInput, error) {
+	var it model.PatientVitalUpdateInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"value"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "value":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("value"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Value = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputPatientsFilter(ctx context.Context, obj any) (model.PatientsFilter, error) {
 	var it model.PatientsFilter
 	if obj == nil {
@@ -37194,6 +37805,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "addPatientVital":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_addPatientVital(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatePatientVital":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updatePatientVital(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createPatientAddress":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createPatientAddress(ctx, field)
@@ -38354,6 +38979,79 @@ func (ec *executionContext) _PatientTags(ctx context.Context, sel ast.SelectionS
 		case "name":
 			out.Values[i] = ec._PatientTags_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var patientVitalImplementors = []string{"PatientVital"}
+
+func (ec *executionContext) _PatientVital(ctx context.Context, sel ast.SelectionSet, obj *model.PatientVital) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, patientVitalImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PatientVital")
+		case "id":
+			out.Values[i] = ec._PatientVital_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "patientId":
+			out.Values[i] = ec._PatientVital_patientId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "type":
+			out.Values[i] = ec._PatientVital_type(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "value":
+			out.Values[i] = ec._PatientVital_value(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unit":
+			out.Values[i] = ec._PatientVital_unit(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "recordedAt":
+			out.Values[i] = ec._PatientVital_recordedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._PatientVital_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "updatedBy":
+			out.Values[i] = ec._PatientVital_updatedBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -40104,6 +40802,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_patientsForMessaging(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "patientVitals":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_patientVitals(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -44221,6 +44941,46 @@ func (ec *executionContext) marshalNPatientTags2ᚖgithubᚗcomᚋclinicmanager�
 
 func (ec *executionContext) unmarshalNPatientUpdateInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientUpdateInput(ctx context.Context, v any) (model.PatientUpdateInput, error) {
 	res, err := ec.unmarshalInputPatientUpdateInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPatientVital2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVital(ctx context.Context, sel ast.SelectionSet, v model.PatientVital) graphql.Marshaler {
+	return ec._PatientVital(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNPatientVital2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVitalᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.PatientVital) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPatientVital2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVital(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNPatientVital2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVital(ctx context.Context, sel ast.SelectionSet, v *model.PatientVital) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._PatientVital(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPatientVitalInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVitalInput(ctx context.Context, v any) (model.PatientVitalInput, error) {
+	res, err := ec.unmarshalInputPatientVitalInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNPatientVitalUpdateInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientVitalUpdateInput(ctx context.Context, v any) (model.PatientVitalUpdateInput, error) {
+	res, err := ec.unmarshalInputPatientVitalUpdateInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 

@@ -31,6 +31,29 @@ type BunPatients struct {
 
 func (BunPatients) IsEntity() {}
 
+// BunPatientVital is one clinical reading (height, weight, temperature, blood
+// pressure, pulse, …). The patients row keeps the latest height/weight;
+// this table keeps the full history for every vital.
+type BunPatientVital struct {
+	bun.BaseModel `bun:"table:patient_vitals"`
+
+	ID         string    `bun:"id,pk" json:"id"`
+	TenantID   string    `bun:"tenant_id,notnull" json:"tenantId"`
+	BranchID   string    `bun:"branch_id,notnull" json:"branchId"`
+	PatientID  string    `bun:"patient_id,notnull" json:"patientId"`
+	Type       string    `bun:"type,notnull" json:"type"`
+	Value      string    `bun:"value,notnull" json:"value"`
+	Unit       string    `bun:"unit,notnull,default:''" json:"unit"`
+	RecordedAt time.Time `bun:"recorded_at,notnull" json:"recordedAt"`
+
+	CreatedAt time.Time  `bun:"created_at" json:"-"`
+	CreatedBy *string    `bun:"created_by" json:"-"`
+	UpdatedAt *time.Time `bun:"updated_at" json:"-"`
+	UpdatedBy *string    `bun:"updated_by" json:"-"`
+}
+
+func (BunPatientVital) IsEntity() {}
+
 type BunPatientAddress struct {
 	bun.BaseModel `bun:"table:patient_addresses"`
 
