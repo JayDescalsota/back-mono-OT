@@ -53,6 +53,10 @@ type FundsLedger interface {
 	CaptureHold(ctx context.Context, tenantID, branchID, patientID, appointmentID string, amountCents int) error
 	ConsumeForAppointment(ctx context.Context, tenantID, branchID, patientID, appointmentID string, amountCents int) error
 	ReleaseHold(ctx context.Context, appointmentID string) error
+	// RaiseBillForAppointment raises the bill for a completed session.
+	RaiseBillForAppointment(ctx context.Context, tenantID, branchID, patientID, appointmentID, description string, amountCents int) error
+	// MarkBillPaidByAppointment settles it when the money was taken another way.
+	MarkBillPaidByAppointment(ctx context.Context, appointmentID string) error
 }
 
 func NewBookingService(bookingRepository *repository.BookingRepository, cacheClient *redis.Client) *BookingService {
@@ -1883,8 +1887,9 @@ func (s *BookingService) StartAppointment(ctx context.Context, id string, goalID
 	if !startToday {
 		return nil, fmt.Errorf("appointment cannot be started: scheduled for %s, not today", start.UTC().Format(time.RFC3339))
 	}
-	if now.Before(existing.StartAt) {
-		return nil, fmt.Errorf("appointment cannot be started before scheduled time %s", existing.StartAt.UTC().Format(time.RFC3339))
+	// Sessions may start up to an hour ahead of the scheduled time.
+	if earliest := existing.StartAt.Add(-time.Hour); now.Before(earliest) {
+		return nil, fmt.Errorf("appointment cannot be started before %s", earliest.UTC().Format(time.RFC3339))
 	}
 	if s.Payments != nil && existing.PriceCents > 0 && existing.PatientID != nil {
 		if mode, err := s.Payments.GetBranchPaymentMode(ctx, existing.BranchID); err == nil && mode == "upfront" {
@@ -1908,6 +1913,17 @@ func (s *BookingService) StartAppointment(ctx context.Context, id string, goalID
 	return existing, nil
 }
 
+// appointmentBillDescription names the bill line for a completed session.
+func (s *BookingService) appointmentBillDescription(ctx context.Context, a *db.BunAppointment) string {
+	if a.AppointmentTypeID == nil || *a.AppointmentTypeID == "" {
+		return "Session"
+	}
+	if t, err := s.BookingRepository.GetAppointmentTypeByID(ctx, *a.AppointmentTypeID); err == nil && t != nil && t.Name != "" {
+		return "Session — " + t.Name
+	}
+	return "Session"
+}
+
 func (s *BookingService) CompleteAppointment(ctx context.Context, id string) (*db.BunAppointment, error) {
 	existing, err := s.BookingRepository.FindAppointmentByID(ctx, id)
 	if err != nil {
@@ -1919,18 +1935,29 @@ func (s *BookingService) CompleteAppointment(ctx context.Context, id string) (*d
 	if existing.Status != "IN_PROGRESS" {
 		return nil, fmt.Errorf("cannot complete appointment in status %s", existing.Status)
 	}
-	if s.Payments != nil && existing.PriceCents > 0 && existing.PatientID != nil {
-		mode, err := s.Payments.GetBranchPaymentMode(ctx, existing.BranchID)
-		if err != nil {
-			return nil, err
-		}
-		if mode == "upfront" {
-			err = s.Payments.CaptureHold(ctx, existing.TenantID, existing.BranchID, *existing.PatientID, existing.ID, existing.PriceCents)
-		} else {
-			err = s.Payments.ConsumeForAppointment(ctx, existing.TenantID, existing.BranchID, *existing.PatientID, existing.ID, existing.PriceCents)
-		}
-		if err != nil {
+	if s.Payments != nil && existing.PatientID != nil {
+		// Every completed session raises a bill; unpaid bills are settled later
+		// from the patient's credit wallet in the Billing tab.
+		if err := s.Payments.RaiseBillForAppointment(
+			ctx, existing.TenantID, existing.BranchID, *existing.PatientID, existing.ID,
+			s.appointmentBillDescription(ctx, existing), existing.PriceCents,
+		); err != nil {
 			return nil, fmt.Errorf("cannot complete session: %w", err)
+		}
+		// Upfront sessions already hold the credits, so completion settles the bill.
+		if existing.PriceCents > 0 {
+			mode, err := s.Payments.GetBranchPaymentMode(ctx, existing.BranchID)
+			if err != nil {
+				return nil, err
+			}
+			if mode == "upfront" {
+				if err := s.Payments.CaptureHold(ctx, existing.TenantID, existing.BranchID, *existing.PatientID, existing.ID, existing.PriceCents); err != nil {
+					return nil, fmt.Errorf("cannot complete session: %w", err)
+				}
+				if err := s.Payments.MarkBillPaidByAppointment(ctx, existing.ID); err != nil {
+					return nil, fmt.Errorf("cannot complete session: %w", err)
+				}
+			}
 		}
 	}
 	existing.Status = "DONE"

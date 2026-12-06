@@ -75,6 +75,15 @@ type AppointmentsFilter struct {
 	ScheduledEnd   *string `json:"scheduled_end,omitempty"`
 }
 
+type BillingSummary struct {
+	OutstandingCents   int `json:"outstandingCents"`
+	UnpaidCount        int `json:"unpaidCount"`
+	PaidCents          int `json:"paidCents"`
+	PaidThisMonthCents int `json:"paidThisMonthCents"`
+	PaidPatientCount   int `json:"paidPatientCount"`
+	AvgPerPatientCents int `json:"avgPerPatientCents"`
+}
+
 type BranchHoursInput struct {
 	DayOfWeek    int     `json:"day_of_week"`
 	OpenTime     *string `json:"open_time,omitempty"`
@@ -96,6 +105,7 @@ type BranchInput struct {
 	Phone             *string `json:"phone,omitempty"`
 	IsActive          bool    `json:"isActive"`
 	MeasurementSystem *string `json:"measurementSystem,omitempty"`
+	Currency          *string `json:"currency,omitempty"`
 }
 
 type BranchPaymentSettings struct {
@@ -297,6 +307,20 @@ type PatientUpdateInput struct {
 type PatientsFilter struct {
 	Filter     []*PatientFilter     `json:"filter,omitempty"`
 	Pagination []*PatientPagination `json:"pagination,omitempty"`
+}
+
+type PaymentBill struct {
+	ID            string  `json:"id"`
+	PatientID     string  `json:"patientId"`
+	PatientName   string  `json:"patientName"`
+	AppointmentID *string `json:"appointmentId,omitempty"`
+	Description   string  `json:"description"`
+	AmountCents   int     `json:"amountCents"`
+	PaidCents     int     `json:"paidCents"`
+	Status        string  `json:"status"`
+	PaymentMethod string  `json:"paymentMethod"`
+	CreatedAt     string  `json:"createdAt"`
+	PaidAt        *string `json:"paidAt,omitempty"`
 }
 
 type PaymentLedgerEntry struct {

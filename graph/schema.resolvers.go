@@ -468,6 +468,13 @@ func (r *mutationResolver) UpdateBranch(ctx context.Context, id string, input mo
 		}
 		branch.MeasurementSystem = system
 	}
+	if input.Currency != nil && *input.Currency != "" {
+		currency, err := r.TenantService.NormalizeCurrency(*input.Currency)
+		if err != nil {
+			return nil, err
+		}
+		branch.Currency = currency
+	}
 	if err := r.TenantService.UpdateBranch(ctx, id, branch); err != nil {
 		return nil, err
 	}
@@ -983,6 +990,34 @@ func (r *mutationResolver) CreatePaymentTopUp(ctx context.Context, patientID str
 		AmountCents: topUp.AmountCents,
 		Status:      topUp.Status,
 	}, nil
+}
+
+// PayBillWithCredit is the resolver for the payBillWithCredit field.
+func (r *mutationResolver) PayBillWithCredit(ctx context.Context, billID string) (*model.PaymentBill, error) {
+	tc := sharedctx.FromContext(ctx)
+	bill, err := r.PaymentService.PayBillWithCredit(ctx, tc.TenantID, tc.BranchID, billID)
+	if err != nil {
+		return nil, err
+	}
+	out := toBillModel(bill)
+	if name, err := r.PaymentService.PatientName(ctx, bill.PatientID); err == nil {
+		out.PatientName = name
+	}
+	return out, nil
+}
+
+// PayBillWithCash is the resolver for the payBillWithCash field.
+func (r *mutationResolver) PayBillWithCash(ctx context.Context, billID string) (*model.PaymentBill, error) {
+	tc := sharedctx.FromContext(ctx)
+	bill, err := r.PaymentService.PayBillWithCash(ctx, tc.TenantID, tc.BranchID, billID)
+	if err != nil {
+		return nil, err
+	}
+	out := toBillModel(bill)
+	if name, err := r.PaymentService.PatientName(ctx, bill.PatientID); err == nil {
+		out.PatientName = name
+	}
+	return out, nil
 }
 
 // CreateAppointmentType is the resolver for the createAppointmentType field.
@@ -1825,6 +1860,75 @@ func (r *queryResolver) PaymentLedger(ctx context.Context, patientID string, lim
 		})
 	}
 	return out, nil
+}
+
+// PatientBills is the resolver for the patientBills field.
+func (r *queryResolver) PatientBills(ctx context.Context, patientID string, limit *int) ([]*model.PaymentBill, error) {
+	tc := sharedctx.FromContext(ctx)
+	lim := 50
+	if limit != nil && *limit > 0 {
+		lim = *limit
+	}
+	bills, err := r.PaymentService.ListBills(ctx, tc.TenantID, tc.BranchID, patientID, lim)
+	if err != nil {
+		return nil, err
+	}
+	name, err := r.PaymentService.PatientName(ctx, patientID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.PaymentBill, 0, len(bills))
+	for _, b := range bills {
+		bill := toBillModel(b)
+		bill.PatientName = name
+		out = append(out, bill)
+	}
+	return out, nil
+}
+
+// BranchBills is the resolver for the branchBills field.
+func (r *queryResolver) BranchBills(ctx context.Context, status *string, limit *int) ([]*model.PaymentBill, error) {
+	tc := sharedctx.FromContext(ctx)
+	lim := 100
+	if limit != nil && *limit > 0 {
+		lim = *limit
+	}
+	filter := ""
+	if status != nil {
+		filter = *status
+	}
+	bills, err := r.PaymentService.ListBranchBills(ctx, tc.TenantID, tc.BranchID, filter, lim)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.PaymentBill, 0, len(bills))
+	for _, b := range bills {
+		bill := toBillModel(&b.BunPaymentBill)
+		bill.PatientName = b.PatientName
+		out = append(out, bill)
+	}
+	return out, nil
+}
+
+// BillingSummary is the resolver for the billingSummary field.
+func (r *queryResolver) BillingSummary(ctx context.Context) (*model.BillingSummary, error) {
+	tc := sharedctx.FromContext(ctx)
+	s, err := r.PaymentService.BillingSummary(ctx, tc.TenantID, tc.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	avg := 0
+	if s.PaidPatientCount > 0 {
+		avg = int(s.PaidCents / s.PaidPatientCount)
+	}
+	return &model.BillingSummary{
+		OutstandingCents:   int(s.OutstandingCents),
+		UnpaidCount:        int(s.UnpaidCount),
+		PaidCents:          int(s.PaidCents),
+		PaidThisMonthCents: int(s.PaidThisMonthCents),
+		PaidPatientCount:   int(s.PaidPatientCount),
+		AvgPerPatientCents: avg,
+	}, nil
 }
 
 // PendingTopUps is the resolver for the pendingTopUps field.

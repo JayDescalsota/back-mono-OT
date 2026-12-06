@@ -243,6 +243,23 @@ func (s *TenantService) NormalizeMeasurementSystem(value string) (string, error)
 	}
 }
 
+// NormalizeCurrency validates an ISO 4217 branch currency code.
+func (s *TenantService) NormalizeCurrency(value string) (string, error) {
+	code := strings.ToUpper(strings.TrimSpace(value))
+	if code == "" {
+		return "", fmt.Errorf("currency is required")
+	}
+	if len(code) != 3 {
+		return "", fmt.Errorf("currency must be a 3-letter ISO 4217 code")
+	}
+	for _, r := range code {
+		if r < 'A' || r > 'Z' {
+			return "", fmt.Errorf("currency must be a 3-letter ISO 4217 code")
+		}
+	}
+	return code, nil
+}
+
 func (s *TenantService) UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error {
 	err := s.tenantRepo.UpdateBranch(ctx, id, branch)
 	if err == nil {

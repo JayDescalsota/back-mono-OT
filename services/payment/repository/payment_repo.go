@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/clinicmanager/services/payment/db"
 	shareddb "github.com/clinicmanager/shared/db"
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 )
 
 type PaymentRepository interface {
@@ -28,6 +30,14 @@ type PaymentRepository interface {
 	MarkTopUpFailed(ctx context.Context, id string) (*db.BunPaymentTopUp, error)
 	ListPendingTopUps(ctx context.Context, walletID string) ([]*db.BunPaymentTopUp, error)
 	ListLedger(ctx context.Context, walletID string, limit int) ([]*db.BunPaymentLedger, error)
+	InsertBill(ctx context.Context, bill *db.BunPaymentBill) error
+	FindBillByAppointment(ctx context.Context, appointmentID string) (*db.BunPaymentBill, error)
+	FindBillByID(ctx context.Context, id string) (*db.BunPaymentBill, error)
+	ListBillsByPatient(ctx context.Context, tenantID, branchID, patientID string, limit int) ([]*db.BunPaymentBill, error)
+	ListBillsByBranch(ctx context.Context, tenantID, branchID, status string, limit int) ([]*db.BunPaymentBill, error)
+	PatientNames(ctx context.Context, ids []string) (map[string]string, error)
+	BillingSummary(ctx context.Context, tenantID, branchID string) (*db.BillingSummary, error)
+	MarkBillPaid(ctx context.Context, id string, paidCents int, method string) (*db.BunPaymentBill, error)
 	UpsertBranchService(ctx context.Context, svc *db.BunBranchService) (*db.BunBranchService, error)
 	FindBranchService(ctx context.Context, branchID, appointmentTypeID string, disciplineID *string) (*db.BunBranchService, error)
 	ListBranchServices(ctx context.Context, branchID string) ([]*db.BunBranchService, error)
@@ -104,12 +114,12 @@ func (r *paymentRepository) CreateHold(ctx context.Context, hold *db.BunPaymentH
 
 func (r *paymentRepository) CaptureHold(ctx context.Context, appointmentID string) (*db.BunPaymentHold, error) {
 	var h db.BunPaymentHold
-	_, err := r.tenantdb.NewUpdate(ctx, &h).
+	err := r.tenantdb.NewUpdate(ctx, &h).
 		Set("status = 'captured'").
 		Set("captured_at = NOW()").
 		Where("appointment_id = ? AND status = 'held'", appointmentID).
 		Returning("*").
-		Exec(ctx)
+		Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -232,6 +242,139 @@ func (r *paymentRepository) ListLedger(ctx context.Context, walletID string, lim
 		return nil, err
 	}
 	return out, nil
+}
+
+func (r *paymentRepository) InsertBill(ctx context.Context, bill *db.BunPaymentBill) error {
+	_, err := r.tenantdb.NewInsert(bill).On("CONFLICT DO NOTHING").Exec(ctx)
+	return err
+}
+
+func (r *paymentRepository) FindBillByAppointment(ctx context.Context, appointmentID string) (*db.BunPaymentBill, error) {
+	var b db.BunPaymentBill
+	err := r.tenantdb.NewSelect(ctx, &b).
+		Where("appointment_id = ?", appointmentID).
+		Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &b, nil
+}
+
+func (r *paymentRepository) FindBillByID(ctx context.Context, id string) (*db.BunPaymentBill, error) {
+	var b db.BunPaymentBill
+	err := r.tenantdb.NewSelect(ctx, &b).Where("id = ?", id).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &b, nil
+}
+
+func (r *paymentRepository) ListBillsByPatient(ctx context.Context, tenantID, branchID, patientID string, limit int) ([]*db.BunPaymentBill, error) {
+	var out []*db.BunPaymentBill
+	q := r.tenantdb.NewSelect(ctx, &out).
+		Where("tenant_id = ? AND branch_id = ? AND patient_id = ?", tenantID, branchID, patientID).
+		Order("created_at DESC")
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+	if err := q.Scan(ctx); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (r *paymentRepository) ListBillsByBranch(ctx context.Context, tenantID, branchID, status string, limit int) ([]*db.BunPaymentBill, error) {
+	var out []*db.BunPaymentBill
+	q := r.tenantdb.NewSelect(ctx, &out).
+		Where("tenant_id = ? AND branch_id = ?", tenantID, branchID).
+		Order("created_at DESC")
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+	if err := q.Scan(ctx); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (r *paymentRepository) PatientNames(ctx context.Context, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		ID        string `bun:"id"`
+		FirstName string `bun:"first_name"`
+		LastName  string `bun:"last_name"`
+	}
+	if err := r.tenantdb.Raw().NewSelect().
+		ColumnExpr("id, first_name, last_name").
+		TableExpr("patients").
+		Where("id IN (?)", bun.In(ids)).
+		Scan(ctx, &rows); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = strings.TrimSpace(row.FirstName + " " + row.LastName)
+	}
+	return out, nil
+}
+
+func (r *paymentRepository) BillingSummary(ctx context.Context, tenantID, branchID string) (*db.BillingSummary, error) {
+	var row struct {
+		OutstandingCents   int64 `bun:"outstanding_cents"`
+		UnpaidCount        int64 `bun:"unpaid_count"`
+		PaidCents          int64 `bun:"paid_cents"`
+		PaidThisMonthCents int64 `bun:"paid_this_month_cents"`
+		PaidPatientCount   int64 `bun:"paid_patient_count"`
+	}
+	if err := r.tenantdb.Raw().NewSelect().
+		ColumnExpr("COALESCE(SUM(amount_centavos - paid_centavos) FILTER (WHERE status = 'unpaid'), 0) AS outstanding_cents").
+		ColumnExpr("COUNT(*) FILTER (WHERE status = 'unpaid') AS unpaid_count").
+		ColumnExpr("COALESCE(SUM(paid_centavos) FILTER (WHERE status = 'paid'), 0) AS paid_cents").
+		ColumnExpr("COALESCE(SUM(paid_centavos) FILTER (WHERE status = 'paid' AND paid_at >= date_trunc('month', NOW())), 0) AS paid_this_month_cents").
+		ColumnExpr("COUNT(DISTINCT patient_id) FILTER (WHERE status = 'paid') AS paid_patient_count").
+		TableExpr("payment_bills").
+		Where("tenant_id = ? AND branch_id = ?", tenantID, branchID).
+		Scan(ctx, &row); err != nil {
+		return nil, err
+	}
+	return &db.BillingSummary{
+		OutstandingCents:   row.OutstandingCents,
+		UnpaidCount:        row.UnpaidCount,
+		PaidCents:          row.PaidCents,
+		PaidThisMonthCents: row.PaidThisMonthCents,
+		PaidPatientCount:   row.PaidPatientCount,
+	}, nil
+}
+
+func (r *paymentRepository) MarkBillPaid(ctx context.Context, id string, paidCents int, method string) (*db.BunPaymentBill, error) {
+	now := time.Now()
+	var b db.BunPaymentBill
+	err := r.tenantdb.NewUpdate(ctx, &b).
+		Set("paid_centavos = ?", paidCents).
+		Set("status = 'paid'").
+		Set("payment_method = ?", method).
+		Set("paid_at = ?", now).
+		Where("id = ? AND status = 'unpaid'", id).
+		Returning("*").
+		Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &b, nil
 }
 
 func (r *paymentRepository) UpsertBranchService(ctx context.Context, svc *db.BunBranchService) (*db.BunBranchService, error) {

@@ -43,6 +43,9 @@ type BunBranch struct {
 	// displayed for this branch: "metric" (cm/kg) or "imperial" (ft·in/lbs).
 	MeasurementSystem string `bun:"measurement_system,notnull,default:'metric'" json:"measurementSystem"`
 
+	// Currency is the ISO 4217 code used to format money at this branch.
+	Currency string `bun:"currency,notnull,default:'PHP'" json:"currency"`
+
 	CreatedAt     time.Time `bun:"created_at" json:"-"`
 	UpdatedAt     time.Time `bun:"updated_at" json:"-"`
 	CreatedBy     *string   `bun:"created_by" json:"-"`

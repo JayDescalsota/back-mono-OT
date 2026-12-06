@@ -494,3 +494,181 @@ func (s *PaymentService) SetBranchPaymentMode(ctx context.Context, tenantID, bra
 		PaymentMode: mode,
 	})
 }
+
+// CreateBillForAppointment raises the bill for a completed session. It is
+// idempotent per appointment, and the description defaults to the service name.
+func (s *PaymentService) CreateBillForAppointment(ctx context.Context, tenantID, branchID, patientID, appointmentID, description string, amountCents int) (*db.BunPaymentBill, error) {
+	if amountCents <= 0 {
+		return nil, nil
+	}
+	if existing, err := s.Repo.FindBillByAppointment(ctx, appointmentID); err != nil {
+		return nil, err
+	} else if existing != nil {
+		return existing, nil
+	}
+	bill := &db.BunPaymentBill{
+		ID:            uuid.NewString(),
+		TenantID:      tenantID,
+		BranchID:      branchID,
+		PatientID:     patientID,
+		AppointmentID: &appointmentID,
+		Description:   description,
+		AmountCents:   amountCents,
+		Status:        "unpaid",
+		CreatedAt:     time.Now(),
+	}
+	if err := s.Repo.InsertBill(ctx, bill); err != nil {
+		return nil, err
+	}
+	return s.Repo.FindBillByAppointment(ctx, appointmentID)
+}
+
+// RaiseBillForAppointment raises the bill for a completed session, discarding
+// the row itself. See CreateBillForAppointment.
+func (s *PaymentService) RaiseBillForAppointment(ctx context.Context, tenantID, branchID, patientID, appointmentID, description string, amountCents int) error {
+	_, err := s.CreateBillForAppointment(ctx, tenantID, branchID, patientID, appointmentID, description, amountCents)
+	return err
+}
+
+// ListBills returns the patient's bills, newest first.
+func (s *PaymentService) ListBills(ctx context.Context, tenantID, branchID, patientID string, limit int) ([]*db.BunPaymentBill, error) {
+	return s.Repo.ListBillsByPatient(ctx, tenantID, branchID, patientID, limit)
+}
+
+// MarkBillPaidByAppointment settles a bill that was paid another way, e.g. an
+// upfront hold captured when the session completed.
+func (s *PaymentService) MarkBillPaidByAppointment(ctx context.Context, appointmentID string) error {
+	bill, err := s.Repo.FindBillByAppointment(ctx, appointmentID)
+	if err != nil || bill == nil || bill.Status != "unpaid" {
+		return err
+	}
+	_, err = s.Repo.MarkBillPaid(ctx, bill.ID, bill.AmountCents, "credit")
+	return err
+}
+
+// PayBillWithCredit posts a consumption ledger entry and marks the bill paid.
+// Re-paying an already paid bill returns it unchanged.
+func (s *PaymentService) PayBillWithCredit(ctx context.Context, tenantID, branchID, billID string) (*db.BunPaymentBill, error) {
+	bill, err := s.Repo.FindBillByID(ctx, billID)
+	if err != nil {
+		return nil, err
+	}
+	if bill == nil || bill.TenantID != tenantID || bill.BranchID != branchID {
+		return nil, fmt.Errorf("bill not found")
+	}
+	patientID := bill.PatientID
+	if bill.Status == "paid" {
+		return bill, nil
+	}
+	wallet, err := s.EnsureWallet(ctx, tenantID, branchID, patientID)
+	if err != nil {
+		return nil, err
+	}
+	balance, err := s.Repo.WalletBalanceCents(ctx, wallet.ID)
+	if err != nil {
+		return nil, err
+	}
+	held, err := s.Repo.HeldCents(ctx, wallet.ID)
+	if err != nil {
+		return nil, err
+	}
+	if balance-held < int64(bill.AmountCents) {
+		return nil, fmt.Errorf("insufficient credits: need %d, available %d", bill.AmountCents, balance-held)
+	}
+	note := "Bill paid with credits"
+	if bill.Description != "" {
+		note = "Bill paid: " + bill.Description
+	}
+	if bill.AppointmentID != nil && *bill.AppointmentID != "" {
+		if err := s.recordConsumption(ctx, tenantID, branchID, wallet.ID, *bill.AppointmentID, bill.AmountCents, note); err != nil {
+			return nil, err
+		}
+	} else if err := s.Repo.InsertLedgerEntry(ctx, &db.BunPaymentLedger{
+		ID:           uuid.NewString(),
+		TenantID:     tenantID,
+		BranchID:     branchID,
+		WalletID:     wallet.ID,
+		Type:         "consumption",
+		AmountCents:  -bill.AmountCents,
+		BalanceAfter: int(balance) - bill.AmountCents,
+		Note:         note,
+		CreatedAt:    time.Now(),
+	}); err != nil {
+		return nil, err
+	}
+	paid, err := s.Repo.MarkBillPaid(ctx, bill.ID, bill.AmountCents, "credit")
+	if err != nil {
+		return nil, err
+	}
+	if paid == nil {
+		// Raced with another payment; return the stored state.
+		return s.Repo.FindBillByID(ctx, bill.ID)
+	}
+	return paid, nil
+}
+
+// ListBranchBills returns the cashier view: every bill in the branch, newest
+// first, with the patient's name attached.
+func (s *PaymentService) ListBranchBills(ctx context.Context, tenantID, branchID, status string, limit int) ([]*db.BillWithPatient, error) {
+	bills, err := s.Repo.ListBillsByBranch(ctx, tenantID, branchID, status, limit)
+	if err != nil {
+		return nil, err
+	}
+	if len(bills) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(bills))
+	seen := map[string]bool{}
+	for _, b := range bills {
+		if !seen[b.PatientID] {
+			seen[b.PatientID] = true
+			ids = append(ids, b.PatientID)
+		}
+	}
+	names, err := s.Repo.PatientNames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*db.BillWithPatient, 0, len(bills))
+	for _, b := range bills {
+		out = append(out, &db.BillWithPatient{BunPaymentBill: *b, PatientName: names[b.PatientID]})
+	}
+	return out, nil
+}
+
+// BillingSummary aggregates the branch's bills for the billing dashboard.
+func (s *PaymentService) BillingSummary(ctx context.Context, tenantID, branchID string) (*db.BillingSummary, error) {
+	return s.Repo.BillingSummary(ctx, tenantID, branchID)
+}
+
+// PatientName returns a patient's display name.
+func (s *PaymentService) PatientName(ctx context.Context, patientID string) (string, error) {
+	names, err := s.Repo.PatientNames(ctx, []string{patientID})
+	if err != nil {
+		return "", err
+	}
+	return names[patientID], nil
+}
+
+// PayBillWithCash settles a bill paid at the counter. No wallet movement is
+// recorded; the bill itself carries the payment method.
+func (s *PaymentService) PayBillWithCash(ctx context.Context, tenantID, branchID, billID string) (*db.BunPaymentBill, error) {
+	bill, err := s.Repo.FindBillByID(ctx, billID)
+	if err != nil {
+		return nil, err
+	}
+	if bill == nil || bill.TenantID != tenantID || bill.BranchID != branchID {
+		return nil, fmt.Errorf("bill not found")
+	}
+	if bill.Status == "paid" {
+		return bill, nil
+	}
+	paid, err := s.Repo.MarkBillPaid(ctx, bill.ID, bill.AmountCents, "cash")
+	if err != nil {
+		return nil, err
+	}
+	if paid == nil {
+		return s.Repo.FindBillByID(ctx, bill.ID)
+	}
+	return paid, nil
+}

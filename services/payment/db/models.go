@@ -64,6 +64,45 @@ type BunPaymentLedger struct {
 
 func (BunPaymentLedger) IsEntity() {}
 
+// BunPaymentBill is raised when a session completes and settled from the
+// patient's credit wallet. Status is unpaid | paid | void.
+type BunPaymentBill struct {
+	bun.BaseModel `bun:"table:payment_bills"`
+
+	ID            string  `bun:"id,pk"              json:"id"`
+	TenantID      string  `bun:"tenant_id,notnull" json:"tenantId"`
+	BranchID      string  `bun:"branch_id,notnull" json:"branchId"`
+	PatientID     string  `bun:"patient_id,notnull" json:"patientId"`
+	AppointmentID *string `bun:"appointment_id"    json:"appointmentId,omitempty"`
+	Description   string  `bun:"description,notnull,default:''" json:"description"`
+	AmountCents   int     `bun:"amount_centavos,notnull" json:"amountCents"`
+	PaidCents     int     `bun:"paid_centavos,notnull,default:0" json:"paidCents"`
+	Status        string  `bun:"status,notnull,default:'unpaid'" json:"status"`
+	// PaymentMethod is credit or cash once settled, empty while unpaid.
+	PaymentMethod string `bun:"payment_method,notnull,default:''" json:"paymentMethod"`
+
+	CreatedAt time.Time  `bun:"created_at" json:"-"`
+	PaidAt    *time.Time `bun:"paid_at" json:"-"`
+}
+
+func (BunPaymentBill) IsEntity() {}
+
+// BillWithPatient is a bill plus the patient's display name, for the cashier
+// billing list.
+type BillWithPatient struct {
+	BunPaymentBill
+	PatientName string `bun:"patient_name" json:"patientName"`
+}
+
+// BillingSummary aggregates the branch's bills for the billing dashboard.
+type BillingSummary struct {
+	OutstandingCents   int64
+	UnpaidCount        int64
+	PaidCents          int64
+	PaidThisMonthCents int64
+	PaidPatientCount   int64
+}
+
 // BunPaymentTopUp tracks one hosted-checkout top-up from creation until the
 // webhook confirms (or fails) it. Only confirmed top-ups touch the ledger.
 type BunPaymentTopUp struct {

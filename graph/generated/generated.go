@@ -173,8 +173,18 @@ type ComplexityRoot struct {
 		TypicalDuration func(childComplexity int) int
 	}
 
+	BillingSummary struct {
+		AvgPerPatientCents func(childComplexity int) int
+		OutstandingCents   func(childComplexity int) int
+		PaidCents          func(childComplexity int) int
+		PaidPatientCount   func(childComplexity int) int
+		PaidThisMonthCents func(childComplexity int) int
+		UnpaidCount        func(childComplexity int) int
+	}
+
 	Branch struct {
 		Address           func(childComplexity int) int
+		Currency          func(childComplexity int) int
 		ID                func(childComplexity int) int
 		IsActive          func(childComplexity int) int
 		MeasurementSystem func(childComplexity int) int
@@ -396,6 +406,8 @@ type ComplexityRoot struct {
 		MarkAllNotificationsRead       func(childComplexity int) int
 		MarkNotificationRead           func(childComplexity int, id string) int
 		MarkThreadRead                 func(childComplexity int, threadID string) int
+		PayBillWithCash                func(childComplexity int, billID string) int
+		PayBillWithCredit              func(childComplexity int, billID string) int
 		PublishFormTemplate            func(childComplexity int, id string) int
 		ReactivatePatient              func(childComplexity int, id string) int
 		RegisterPublicKey              func(childComplexity int, publicKey string) int
@@ -512,6 +524,20 @@ type ComplexityRoot struct {
 		Name func(childComplexity int) int
 	}
 
+	PaymentBill struct {
+		AmountCents   func(childComplexity int) int
+		AppointmentID func(childComplexity int) int
+		CreatedAt     func(childComplexity int) int
+		Description   func(childComplexity int) int
+		ID            func(childComplexity int) int
+		PaidAt        func(childComplexity int) int
+		PaidCents     func(childComplexity int) int
+		PatientID     func(childComplexity int) int
+		PatientName   func(childComplexity int) int
+		PaymentMethod func(childComplexity int) int
+		Status        func(childComplexity int) int
+	}
+
 	PaymentLedgerEntry struct {
 		AmountCents       func(childComplexity int) int
 		AppointmentID     func(childComplexity int) int
@@ -601,7 +627,9 @@ type ComplexityRoot struct {
 		Appointments                     func(childComplexity int, filter model.AppointmentsFilter) int
 		AssignmentsByBranch              func(childComplexity int, branchID string) int
 		AssignmentsByUser                func(childComplexity int, userID string) int
+		BillingSummary                   func(childComplexity int) int
 		Branch                           func(childComplexity int, id string) int
+		BranchBills                      func(childComplexity int, status *string, limit *int) int
 		BranchHour                       func(childComplexity int, id string) int
 		BranchHours                      func(childComplexity int, branchID *string) int
 		BranchPaymentMode                func(childComplexity int) int
@@ -627,6 +655,7 @@ type ComplexityRoot struct {
 		Notifications                    func(childComplexity int, unreadOnly *bool, limit *int) int
 		Participants                     func(childComplexity int, threadID string) int
 		Patient                          func(childComplexity int, id string) int
+		PatientBills                     func(childComplexity int, patientID string, limit *int) int
 		Patients                         func(childComplexity int, filter *model.PatientsFilter) int
 		PatientsByIds                    func(childComplexity int, ids []string) int
 		PatientsForMessaging             func(childComplexity int, search string, limit *int) int
@@ -990,6 +1019,8 @@ type MutationResolver interface {
 	MarkThreadRead(ctx context.Context, threadID string) (bool, error)
 	RegisterPublicKey(ctx context.Context, publicKey string) (bool, error)
 	CreatePaymentTopUp(ctx context.Context, patientID string, amountCents int, appointmentID *string) (*model.TopUpResult, error)
+	PayBillWithCredit(ctx context.Context, billID string) (*model.PaymentBill, error)
+	PayBillWithCash(ctx context.Context, billID string) (*model.PaymentBill, error)
 	CreateAppointmentType(ctx context.Context, input model.CreateAppointmentTypeInput) (*db.BunAppointmentType, error)
 	UpdateAppointmentType(ctx context.Context, id string, input model.UpdateAppointmentTypeInput) (*db.BunAppointmentType, error)
 	CreateTherapyDiscipline(ctx context.Context, input model.CreateTherapyDisciplineInput) (*db.BunTherapyDiscipline, error)
@@ -1107,6 +1138,9 @@ type QueryResolver interface {
 	AppRoles(ctx context.Context) ([]*model.AppRole, error)
 	PaymentWallet(ctx context.Context, patientID string) (*model.WalletSummary, error)
 	PaymentLedger(ctx context.Context, patientID string, limit *int) ([]*model.PaymentLedgerEntry, error)
+	PatientBills(ctx context.Context, patientID string, limit *int) ([]*model.PaymentBill, error)
+	BranchBills(ctx context.Context, status *string, limit *int) ([]*model.PaymentBill, error)
+	BillingSummary(ctx context.Context) (*model.BillingSummary, error)
 	PendingTopUps(ctx context.Context, patientID string) ([]*model.PaymentTopUp, error)
 	BranchServices(ctx context.Context) ([]*model.BranchService, error)
 	BranchPaymentMode(ctx context.Context) (string, error)
@@ -1694,12 +1728,55 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AppointmentType.TypicalDuration(childComplexity), true
 
+	case "BillingSummary.avgPerPatientCents":
+		if e.ComplexityRoot.BillingSummary.AvgPerPatientCents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BillingSummary.AvgPerPatientCents(childComplexity), true
+	case "BillingSummary.outstandingCents":
+		if e.ComplexityRoot.BillingSummary.OutstandingCents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BillingSummary.OutstandingCents(childComplexity), true
+	case "BillingSummary.paidCents":
+		if e.ComplexityRoot.BillingSummary.PaidCents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BillingSummary.PaidCents(childComplexity), true
+	case "BillingSummary.paidPatientCount":
+		if e.ComplexityRoot.BillingSummary.PaidPatientCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BillingSummary.PaidPatientCount(childComplexity), true
+	case "BillingSummary.paidThisMonthCents":
+		if e.ComplexityRoot.BillingSummary.PaidThisMonthCents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BillingSummary.PaidThisMonthCents(childComplexity), true
+	case "BillingSummary.unpaidCount":
+		if e.ComplexityRoot.BillingSummary.UnpaidCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BillingSummary.UnpaidCount(childComplexity), true
+
 	case "Branch.address":
 		if e.ComplexityRoot.Branch.Address == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Branch.Address(childComplexity), true
+	case "Branch.currency":
+		if e.ComplexityRoot.Branch.Currency == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.Currency(childComplexity), true
 	case "Branch.id":
 		if e.ComplexityRoot.Branch.ID == nil {
 			break
@@ -3009,6 +3086,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MarkThreadRead(childComplexity, args["threadId"].(string)), true
+	case "Mutation.payBillWithCash":
+		if e.ComplexityRoot.Mutation.PayBillWithCash == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_payBillWithCash_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PayBillWithCash(childComplexity, args["billId"].(string)), true
+	case "Mutation.payBillWithCredit":
+		if e.ComplexityRoot.Mutation.PayBillWithCredit == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_payBillWithCredit_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PayBillWithCredit(childComplexity, args["billId"].(string)), true
 	case "Mutation.publishFormTemplate":
 		if e.ComplexityRoot.Mutation.PublishFormTemplate == nil {
 			break
@@ -3857,6 +3956,73 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PatientTags.Name(childComplexity), true
 
+	case "PaymentBill.amountCents":
+		if e.ComplexityRoot.PaymentBill.AmountCents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.AmountCents(childComplexity), true
+	case "PaymentBill.appointmentId":
+		if e.ComplexityRoot.PaymentBill.AppointmentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.AppointmentID(childComplexity), true
+	case "PaymentBill.createdAt":
+		if e.ComplexityRoot.PaymentBill.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.CreatedAt(childComplexity), true
+	case "PaymentBill.description":
+		if e.ComplexityRoot.PaymentBill.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.Description(childComplexity), true
+	case "PaymentBill.id":
+		if e.ComplexityRoot.PaymentBill.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.ID(childComplexity), true
+	case "PaymentBill.paidAt":
+		if e.ComplexityRoot.PaymentBill.PaidAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.PaidAt(childComplexity), true
+	case "PaymentBill.paidCents":
+		if e.ComplexityRoot.PaymentBill.PaidCents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.PaidCents(childComplexity), true
+	case "PaymentBill.patientId":
+		if e.ComplexityRoot.PaymentBill.PatientID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.PatientID(childComplexity), true
+	case "PaymentBill.patientName":
+		if e.ComplexityRoot.PaymentBill.PatientName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.PatientName(childComplexity), true
+	case "PaymentBill.paymentMethod":
+		if e.ComplexityRoot.PaymentBill.PaymentMethod == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.PaymentMethod(childComplexity), true
+	case "PaymentBill.status":
+		if e.ComplexityRoot.PaymentBill.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.Status(childComplexity), true
+
 	case "PaymentLedgerEntry.amountCents":
 		if e.ComplexityRoot.PaymentLedgerEntry.AmountCents == nil {
 			break
@@ -4323,6 +4489,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AssignmentsByUser(childComplexity, args["userId"].(string)), true
+	case "Query.billingSummary":
+		if e.ComplexityRoot.Query.BillingSummary == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.BillingSummary(childComplexity), true
 	case "Query.branch":
 		if e.ComplexityRoot.Query.Branch == nil {
 			break
@@ -4334,6 +4506,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Branch(childComplexity, args["id"].(string)), true
+	case "Query.branchBills":
+		if e.ComplexityRoot.Query.BranchBills == nil {
+			break
+		}
+
+		args, err := ec.field_Query_branchBills_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.BranchBills(childComplexity, args["status"].(*string), args["limit"].(*int)), true
 	case "Query.branchHour":
 		if e.ComplexityRoot.Query.BranchHour == nil {
 			break
@@ -4555,6 +4738,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Patient(childComplexity, args["id"].(string)), true
+	case "Query.patientBills":
+		if e.ComplexityRoot.Query.PatientBills == nil {
+			break
+		}
+
+		args, err := ec.field_Query_patientBills_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PatientBills(childComplexity, args["patientId"].(string), args["limit"].(*int)), true
 	case "Query.patients":
 		if e.ComplexityRoot.Query.Patients == nil {
 			break
@@ -5889,6 +6083,7 @@ type Branch {
   phone: String
   isActive: Boolean!
   measurementSystem: String!
+  currency: String!
 }
 
 type TenantRole {
@@ -5982,6 +6177,7 @@ input BranchInput {
   phone: String
   isActive: Boolean!
   measurementSystem: String
+  currency: String
 }
 
 # ---------- Patient domain ----------
@@ -6254,6 +6450,29 @@ type PaymentTopUp {
   status: String!
   checkoutUrl: String!
   createdAt: DateTime!
+}
+
+type PaymentBill {
+  id: ID!
+  patientId: ID!
+  patientName: String!
+  appointmentId: ID
+  description: String!
+  amountCents: Int!
+  paidCents: Int!
+  status: String!
+  paymentMethod: String!
+  createdAt: DateTime!
+  paidAt: DateTime
+}
+
+type BillingSummary {
+  outstandingCents: Int!
+  unpaidCount: Int!
+  paidCents: Int!
+  paidThisMonthCents: Int!
+  paidPatientCount: Int!
+  avgPerPatientCents: Int!
 }
 
 type TopUpResult {
@@ -6806,6 +7025,9 @@ type Query {
   appRoles: [AppRole!]!
   paymentWallet(patientId: ID!): WalletSummary!
   paymentLedger(patientId: ID!, limit: Int = 50): [PaymentLedgerEntry!]!
+  patientBills(patientId: ID!, limit: Int = 50): [PaymentBill!]!
+  branchBills(status: String, limit: Int = 100): [PaymentBill!]!
+  billingSummary: BillingSummary!
   pendingTopUps(patientId: ID!): [PaymentTopUp!]!
   branchServices: [BranchService!]!
   branchPaymentMode: String!
@@ -6909,6 +7131,8 @@ type Mutation {
   markThreadRead(threadId: ID!): Boolean!
   registerPublicKey(public_key: String!): Boolean!
   createPaymentTopUp(patientId: ID!, amountCents: Int!, appointmentId: ID): TopUpResult!
+  payBillWithCredit(billId: ID!): PaymentBill!
+  payBillWithCash(billId: ID!): PaymentBill!
   createAppointmentType(input: CreateAppointmentTypeInput!): AppointmentType!
   updateAppointmentType(id: ID!, input: UpdateAppointmentTypeInput!): AppointmentType!
   createTherapyDiscipline(input: CreateTherapyDisciplineInput!): TherapyDiscipline!
@@ -7162,6 +7386,24 @@ func (ec *executionContext) childFields_AppointmentType(ctx context.Context, fie
 	return nil, fmt.Errorf("no field named %q was found under type AppointmentType", field.Name)
 }
 
+func (ec *executionContext) childFields_BillingSummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "outstandingCents":
+		return ec.fieldContext_BillingSummary_outstandingCents(ctx, field)
+	case "unpaidCount":
+		return ec.fieldContext_BillingSummary_unpaidCount(ctx, field)
+	case "paidCents":
+		return ec.fieldContext_BillingSummary_paidCents(ctx, field)
+	case "paidThisMonthCents":
+		return ec.fieldContext_BillingSummary_paidThisMonthCents(ctx, field)
+	case "paidPatientCount":
+		return ec.fieldContext_BillingSummary_paidPatientCount(ctx, field)
+	case "avgPerPatientCents":
+		return ec.fieldContext_BillingSummary_avgPerPatientCents(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type BillingSummary", field.Name)
+}
+
 func (ec *executionContext) childFields_Branch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -7180,6 +7422,8 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 		return ec.fieldContext_Branch_isActive(ctx, field)
 	case "measurementSystem":
 		return ec.fieldContext_Branch_measurementSystem(ctx, field)
+	case "currency":
+		return ec.fieldContext_Branch_currency(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Branch", field.Name)
 }
@@ -7622,6 +7866,34 @@ func (ec *executionContext) childFields_PatientTags(ctx context.Context, field g
 		return ec.fieldContext_PatientTags_name(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PatientTags", field.Name)
+}
+
+func (ec *executionContext) childFields_PaymentBill(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_PaymentBill_id(ctx, field)
+	case "patientId":
+		return ec.fieldContext_PaymentBill_patientId(ctx, field)
+	case "patientName":
+		return ec.fieldContext_PaymentBill_patientName(ctx, field)
+	case "appointmentId":
+		return ec.fieldContext_PaymentBill_appointmentId(ctx, field)
+	case "description":
+		return ec.fieldContext_PaymentBill_description(ctx, field)
+	case "amountCents":
+		return ec.fieldContext_PaymentBill_amountCents(ctx, field)
+	case "paidCents":
+		return ec.fieldContext_PaymentBill_paidCents(ctx, field)
+	case "status":
+		return ec.fieldContext_PaymentBill_status(ctx, field)
+	case "paymentMethod":
+		return ec.fieldContext_PaymentBill_paymentMethod(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_PaymentBill_createdAt(ctx, field)
+	case "paidAt":
+		return ec.fieldContext_PaymentBill_paidAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PaymentBill", field.Name)
 }
 
 func (ec *executionContext) childFields_PaymentLedgerEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -9036,6 +9308,34 @@ func (ec *executionContext) field_Mutation_markThreadRead_args(ctx context.Conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_payBillWithCash_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "billId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["billId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_payBillWithCredit_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "billId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["billId"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_publishFormTemplate_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -10272,6 +10572,28 @@ func (ec *executionContext) field_Query_assignmentsByUser_args(ctx context.Conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Query_branchBills_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "status",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["status"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Query_branchHour_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -10473,6 +10795,28 @@ func (ec *executionContext) field_Query_participants_args(ctx context.Context, r
 		return nil, err
 	}
 	args["thread_id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_patientBills_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "patientId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["patientId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg1
 	return args, nil
 }
 
@@ -13136,6 +13480,144 @@ func (ec *executionContext) fieldContext_AppointmentType_disciplines(_ context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _BillingSummary_outstandingCents(ctx context.Context, field graphql.CollectedField, obj *model.BillingSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BillingSummary_outstandingCents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OutstandingCents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BillingSummary_outstandingCents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BillingSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _BillingSummary_unpaidCount(ctx context.Context, field graphql.CollectedField, obj *model.BillingSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BillingSummary_unpaidCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UnpaidCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BillingSummary_unpaidCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BillingSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _BillingSummary_paidCents(ctx context.Context, field graphql.CollectedField, obj *model.BillingSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BillingSummary_paidCents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PaidCents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BillingSummary_paidCents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BillingSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _BillingSummary_paidThisMonthCents(ctx context.Context, field graphql.CollectedField, obj *model.BillingSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BillingSummary_paidThisMonthCents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PaidThisMonthCents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BillingSummary_paidThisMonthCents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BillingSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _BillingSummary_paidPatientCount(ctx context.Context, field graphql.CollectedField, obj *model.BillingSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BillingSummary_paidPatientCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PaidPatientCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BillingSummary_paidPatientCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BillingSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _BillingSummary_avgPerPatientCents(ctx context.Context, field graphql.CollectedField, obj *model.BillingSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BillingSummary_avgPerPatientCents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AvgPerPatientCents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BillingSummary_avgPerPatientCents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BillingSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
 func (ec *executionContext) _Branch_id(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13326,6 +13808,29 @@ func (ec *executionContext) _Branch_measurementSystem(ctx context.Context, field
 	)
 }
 func (ec *executionContext) fieldContext_Branch_measurementSystem(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Branch", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _Branch_currency(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_currency(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Currency, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_currency(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Branch", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
@@ -19956,6 +20461,94 @@ func (ec *executionContext) fieldContext_Mutation_createPaymentTopUp(ctx context
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_payBillWithCredit(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_payBillWithCredit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PayBillWithCredit(ctx, fc.Args["billId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.PaymentBill) graphql.Marshaler {
+			return ec.marshalNPaymentBill2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentBill(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_payBillWithCredit(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PaymentBill(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_payBillWithCredit_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_payBillWithCash(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_payBillWithCash(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PayBillWithCash(ctx, fc.Args["billId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.PaymentBill) graphql.Marshaler {
+			return ec.marshalNPaymentBill2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentBill(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_payBillWithCash(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PaymentBill(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_payBillWithCash_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createAppointmentType(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -21618,6 +22211,259 @@ func (ec *executionContext) _PatientTags_name(ctx context.Context, field graphql
 }
 func (ec *executionContext) fieldContext_PatientTags_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PatientTags", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_id(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_patientId(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_patientId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PatientID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_patientId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_patientName(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_patientName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PatientName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_patientName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_appointmentId(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_appointmentId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AppointmentID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_appointmentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_description(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_amountCents(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_amountCents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AmountCents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_amountCents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_paidCents(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_paidCents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PaidCents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_paidCents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_status(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_paymentMethod(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_paymentMethod(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PaymentMethod, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_paymentMethod(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNDateTime2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type DateTime does not have child fields"))
+}
+
+func (ec *executionContext) _PaymentBill_paidAt(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_paidAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PaidAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalODateTime2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_paidAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type DateTime does not have child fields"))
 }
 
 func (ec *executionContext) _PaymentLedgerEntry_id(ctx context.Context, field graphql.CollectedField, obj *model.PaymentLedgerEntry) (ret graphql.Marshaler) {
@@ -25534,6 +26380,126 @@ func (ec *executionContext) fieldContext_Query_paymentLedger(ctx context.Context
 	if fc.Args, err = ec.field_Query_paymentLedger_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_patientBills(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_patientBills(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PatientBills(ctx, fc.Args["patientId"].(string), fc.Args["limit"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.PaymentBill) graphql.Marshaler {
+			return ec.marshalNPaymentBill2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentBillᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_patientBills(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PaymentBill(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_patientBills_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_branchBills(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_branchBills(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().BranchBills(ctx, fc.Args["status"].(*string), fc.Args["limit"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.PaymentBill) graphql.Marshaler {
+			return ec.marshalNPaymentBill2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentBillᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_branchBills(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PaymentBill(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_branchBills_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_billingSummary(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_billingSummary(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().BillingSummary(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.BillingSummary) graphql.Marshaler {
+			return ec.marshalNBillingSummary2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐBillingSummary(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_billingSummary(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BillingSummary(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -30272,7 +31238,7 @@ func (ec *executionContext) unmarshalInputBranchInput(ctx context.Context, obj a
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "timezone", "phone", "isActive", "measurementSystem"}
+	fieldsInOrder := [...]string{"name", "timezone", "phone", "isActive", "measurementSystem", "currency"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -30314,6 +31280,13 @@ func (ec *executionContext) unmarshalInputBranchInput(ctx context.Context, obj a
 				return it, err
 			}
 			it.MeasurementSystem = data
+		case "currency":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("currency"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Currency = data
 		}
 	}
 	return it, nil
@@ -34038,6 +35011,69 @@ func (ec *executionContext) _AppointmentType(ctx context.Context, sel ast.Select
 	return out
 }
 
+var billingSummaryImplementors = []string{"BillingSummary"}
+
+func (ec *executionContext) _BillingSummary(ctx context.Context, sel ast.SelectionSet, obj *model.BillingSummary) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, billingSummaryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BillingSummary")
+		case "outstandingCents":
+			out.Values[i] = ec._BillingSummary_outstandingCents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unpaidCount":
+			out.Values[i] = ec._BillingSummary_unpaidCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "paidCents":
+			out.Values[i] = ec._BillingSummary_paidCents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "paidThisMonthCents":
+			out.Values[i] = ec._BillingSummary_paidThisMonthCents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "paidPatientCount":
+			out.Values[i] = ec._BillingSummary_paidPatientCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "avgPerPatientCents":
+			out.Values[i] = ec._BillingSummary_avgPerPatientCents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var branchImplementors = []string{"Branch"}
 
 func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, obj *db2.BunBranch) graphql.Marshaler {
@@ -34120,6 +35156,11 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 			}
 		case "measurementSystem":
 			out.Values[i] = ec._Branch_measurementSystem(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "currency":
+			out.Values[i] = ec._Branch_currency(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -36552,6 +37593,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "payBillWithCredit":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_payBillWithCredit(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "payBillWithCash":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_payBillWithCash(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createAppointmentType":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createAppointmentType(ctx, field)
@@ -37299,6 +38354,94 @@ func (ec *executionContext) _PatientTags(ctx context.Context, sel ast.SelectionS
 		case "name":
 			out.Values[i] = ec._PatientTags_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var paymentBillImplementors = []string{"PaymentBill"}
+
+func (ec *executionContext) _PaymentBill(ctx context.Context, sel ast.SelectionSet, obj *model.PaymentBill) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, paymentBillImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PaymentBill")
+		case "id":
+			out.Values[i] = ec._PaymentBill_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "patientId":
+			out.Values[i] = ec._PaymentBill_patientId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "patientName":
+			out.Values[i] = ec._PaymentBill_patientName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "appointmentId":
+			out.Values[i] = ec._PaymentBill_appointmentId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._PaymentBill_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "amountCents":
+			out.Values[i] = ec._PaymentBill_amountCents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "paidCents":
+			out.Values[i] = ec._PaymentBill_paidCents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._PaymentBill_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "paymentMethod":
+			out.Values[i] = ec._PaymentBill_paymentMethod(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._PaymentBill_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "paidAt":
+			out.Values[i] = ec._PaymentBill_paidAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -39709,6 +40852,72 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_paymentLedger(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "patientBills":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_patientBills(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "branchBills":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_branchBills(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "billingSummary":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_billingSummary(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -42151,6 +43360,20 @@ func (ec *executionContext) unmarshalNAppointmentsFilter2githubᚗcomᚋclinicma
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNBillingSummary2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐBillingSummary(ctx context.Context, sel ast.SelectionSet, v model.BillingSummary) graphql.Marshaler {
+	return ec._BillingSummary(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNBillingSummary2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐBillingSummary(ctx context.Context, sel ast.SelectionSet, v *model.BillingSummary) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BillingSummary(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNBoolean2bool(ctx context.Context, v any) (bool, error) {
 	res, err := graphql.UnmarshalBoolean(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -42999,6 +44222,36 @@ func (ec *executionContext) marshalNPatientTags2ᚖgithubᚗcomᚋclinicmanager�
 func (ec *executionContext) unmarshalNPatientUpdateInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPatientUpdateInput(ctx context.Context, v any) (model.PatientUpdateInput, error) {
 	res, err := ec.unmarshalInputPatientUpdateInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPaymentBill2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentBill(ctx context.Context, sel ast.SelectionSet, v model.PaymentBill) graphql.Marshaler {
+	return ec._PaymentBill(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNPaymentBill2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentBillᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.PaymentBill) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPaymentBill2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentBill(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNPaymentBill2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentBill(ctx context.Context, sel ast.SelectionSet, v *model.PaymentBill) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._PaymentBill(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNPaymentLedgerEntry2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐPaymentLedgerEntryᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.PaymentLedgerEntry) graphql.Marshaler {
