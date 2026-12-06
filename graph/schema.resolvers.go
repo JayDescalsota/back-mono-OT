@@ -210,6 +210,11 @@ func (r *branchHoursResolver) UpdatedAt(ctx context.Context, obj *db.BunBranchHo
 	return &s, nil
 }
 
+// AppointmentTypeIds is the resolver for the appointmentTypeIds field.
+func (r *branchRoomResolver) AppointmentTypeIds(ctx context.Context, obj *db.BunBranchRoom) ([]string, error) {
+	return r.BookingService.GetRoomAppointmentTypeIDs(ctx, obj.ID)
+}
+
 // Month is the resolver for the month field.
 func (r *branchSpecialHoursResolver) Month(ctx context.Context, obj *db.BunBranchSpecialHours) (int, error) {
 	return int(obj.SpecialDate.Month()), nil
@@ -1051,6 +1056,41 @@ func (r *mutationResolver) SetBranchPaymentMode(ctx context.Context, mode string
 	return &model.BranchPaymentSettings{BranchID: settings.BranchID, PaymentMode: settings.PaymentMode}, nil
 }
 
+// SetBranchSlotSettings is the resolver for the setBranchSlotSettings field.
+func (r *mutationResolver) SetBranchSlotSettings(ctx context.Context, branchID string, slotMode string, slotCapacity int) (*db.BunBranchSlotSettings, error) {
+	m, err := r.BookingService.SetBranchSlotSettings(ctx, branchID, slotMode, slotCapacity)
+	if err != nil {
+		return nil, err
+	}
+	return &db.BunBranchSlotSettings{BranchID: m.BranchID, TenantID: m.TenantID, SlotMode: m.SlotMode, SlotCapacity: m.SlotCapacity, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}, nil
+}
+
+// UpsertBranchRoom is the resolver for the upsertBranchRoom field.
+func (r *mutationResolver) UpsertBranchRoom(ctx context.Context, branchID string, name string, roomCapacity int, appointmentTypeIds []string) (*db.BunBranchRoom, error) {
+	m, err := r.BookingService.CreateBranchRoom(ctx, branchID, name, roomCapacity, appointmentTypeIds)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// UpdateBranchRoom is the resolver for the updateBranchRoom field.
+func (r *mutationResolver) UpdateBranchRoom(ctx context.Context, id string, name *string, roomCapacity *int, appointmentTypeIds []string) (*db.BunBranchRoom, error) {
+	m, err := r.BookingService.UpdateBranchRoom(ctx, id, name, roomCapacity, &appointmentTypeIds)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// DeleteBranchRoom is the resolver for the deleteBranchRoom field.
+func (r *mutationResolver) DeleteBranchRoom(ctx context.Context, id string) (bool, error) {
+	if err := r.BookingService.DeleteBranchRoom(ctx, id); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // HoldAppointmentFunds is the resolver for the holdAppointmentFunds field.
 func (r *mutationResolver) HoldAppointmentFunds(ctx context.Context, appointmentID string, patientID string, amountCents int) (bool, error) {
 	tc := sharedctx.FromContext(ctx)
@@ -1840,6 +1880,23 @@ func (r *queryResolver) BranchPaymentMode(ctx context.Context) (string, error) {
 	return r.PaymentService.GetBranchPaymentMode(ctx, tc.BranchID)
 }
 
+// BranchSlotSettings is the resolver for the branchSlotSettings field.
+func (r *queryResolver) BranchSlotSettings(ctx context.Context, branchID string) (*db.BunBranchSlotSettings, error) {
+	m, err := r.BookingService.GetBranchSlotSettings(ctx, branchID)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return &db.BunBranchSlotSettings{BranchID: branchID, SlotMode: "manual", SlotCapacity: 4}, nil
+	}
+	return m, nil
+}
+
+// BranchRooms is the resolver for the branchRooms field.
+func (r *queryResolver) BranchRooms(ctx context.Context, branchID string) ([]*db.BunBranchRoom, error) {
+	return r.BookingService.ListBranchRooms(ctx, branchID)
+}
+
 // Notifications is the resolver for the notifications field.
 func (r *queryResolver) Notifications(ctx context.Context, unreadOnly *bool, limit *int) ([]*notificationdb.BunNotification, error) {
 	onlyUnread := unreadOnly != nil && *unreadOnly
@@ -2001,6 +2058,9 @@ func (r *Resolver) Branch() generated.BranchResolver { return &branchResolver{r}
 // BranchHours returns generated.BranchHoursResolver implementation.
 func (r *Resolver) BranchHours() generated.BranchHoursResolver { return &branchHoursResolver{r} }
 
+// BranchRoom returns generated.BranchRoomResolver implementation.
+func (r *Resolver) BranchRoom() generated.BranchRoomResolver { return &branchRoomResolver{r} }
+
 // BranchSpecialHours returns generated.BranchSpecialHoursResolver implementation.
 func (r *Resolver) BranchSpecialHours() generated.BranchSpecialHoursResolver {
 	return &branchSpecialHoursResolver{r}
@@ -2067,6 +2127,7 @@ type (
 	appointmentTypeResolver          struct{ *Resolver }
 	branchResolver                   struct{ *Resolver }
 	branchHoursResolver              struct{ *Resolver }
+	branchRoomResolver               struct{ *Resolver }
 	branchSpecialHoursResolver       struct{ *Resolver }
 	guardianResolver                 struct{ *Resolver }
 	messageResolver                  struct{ *Resolver }

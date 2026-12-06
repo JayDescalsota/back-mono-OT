@@ -18,6 +18,7 @@ type BunBranchHours struct {
 	EffectiveFrom  time.Time `bun:"effective_from" json:"effective_from"`
 	EffectiveUntil time.Time `bun:"effective_until,nullzero" json:"effective_until"`
 	IsActive       bool      `bun:"is_active" json:"is_active"`
+	SlotCapacity   *int      `bun:"slot_capacity" json:"slot_capacity"`
 
 	CreatedAt     time.Time `bun:"created_at" json:"-"`
 	UpdatedAt     time.Time `bun:"updated_at" json:"-"`
@@ -231,6 +232,7 @@ type BunAppointment struct {
 	TenantID           string     `bun:"tenant_id" json:"tenant_id"`
 	AppointmentSlotID  *string    `bun:"appointment_slot_id" json:"appointment_slot_id"`
 	BranchID           string     `bun:"branch_id" json:"branch_id"`
+	RoomID             *string    `bun:"room_id" json:"room_id"`
 	PatientID          *string    `bun:"patient_id" json:"patient_id"`
 	PractitionerID     *string    `bun:"practitioner_id" json:"practitioner_id"`
 	AppointmentTypeID  *string    `bun:"appointment_type_id" json:"appointment_type_id"`
@@ -302,6 +304,34 @@ type BunAppointmentGoal struct {
 }
 
 func (BunAppointmentGoal) IsEntity() {}
+
+// BunBranchSlotSettings controls how appointment slot capacity is derived per branch.
+type BunBranchSlotSettings struct {
+	bun.BaseModel `bun:"table:booking_branch_slot_settings"`
+	BranchID      string     `bun:"branch_id,pk" json:"branch_id"`
+	TenantID      string     `bun:"tenant_id,notnull" json:"tenant_id"`
+	SlotMode      string     `bun:"slot_mode,notnull,default:'manual'" json:"slot_mode"`  // manual | provider | room
+	SlotCapacity  int        `bun:"slot_capacity,notnull,default:4" json:"slot_capacity"` // manual cap; room uses room_capacity
+	CreatedAt     time.Time  `bun:"created_at" json:"-"`
+	UpdatedAt     *time.Time `bun:"updated_at" json:"-"`
+}
+
+func (BunBranchSlotSettings) IsEntity() {}
+
+// BunBranchRoom is a physical room in a branch, optionally limited to appointment types.
+type BunBranchRoom struct {
+	bun.BaseModel `bun:"table:booking_rooms"`
+	ID            string     `bun:"id,pk" json:"id"`
+	TenantID      string     `bun:"tenant_id,notnull" json:"tenant_id"`
+	BranchID      string     `bun:"branch_id,notnull" json:"branch_id"`
+	Name          string     `bun:"name,notnull" json:"name"`
+	RoomCapacity  int        `bun:"room_capacity,notnull,default:1" json:"room_capacity"`
+	IsActive      bool       `bun:"is_active,notnull,default:true" json:"is_active"`
+	CreatedAt     time.Time  `bun:"created_at" json:"-"`
+	UpdatedAt     *time.Time `bun:"updated_at" json:"-"`
+}
+
+func (BunBranchRoom) IsEntity() {}
 
 // BunSoapNote holds the SOAP clinical documentation for a single appointment session.
 type BunSoapNote struct {

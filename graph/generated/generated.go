@@ -40,6 +40,7 @@ type ResolverRoot interface {
 	AppointmentType() AppointmentTypeResolver
 	Branch() BranchResolver
 	BranchHours() BranchHoursResolver
+	BranchRoom() BranchRoomResolver
 	BranchSpecialHours() BranchSpecialHoursResolver
 	Guardian() GuardianResolver
 	Message() MessageResolver
@@ -109,6 +110,7 @@ type ComplexityRoot struct {
 		RescheduleReason   func(childComplexity int) int
 		RescheduledFromID  func(childComplexity int) int
 		RescheduledToID    func(childComplexity int) int
+		RoomID             func(childComplexity int) int
 		ScheduledEnd       func(childComplexity int) int
 		ScheduledStart     func(childComplexity int) int
 		SlotID             func(childComplexity int) int
@@ -183,21 +185,31 @@ type ComplexityRoot struct {
 	}
 
 	BranchHours struct {
-		BranchID  func(childComplexity int) int
-		CloseTime func(childComplexity int) int
-		CreatedAt func(childComplexity int) int
-		CreatedBy func(childComplexity int) int
-		DayOfWeek func(childComplexity int) int
-		ID        func(childComplexity int) int
-		IsActive  func(childComplexity int) int
-		OpenTime  func(childComplexity int) int
-		UpdatedAt func(childComplexity int) int
-		UpdatedBy func(childComplexity int) int
+		BranchID     func(childComplexity int) int
+		CloseTime    func(childComplexity int) int
+		CreatedAt    func(childComplexity int) int
+		CreatedBy    func(childComplexity int) int
+		DayOfWeek    func(childComplexity int) int
+		ID           func(childComplexity int) int
+		IsActive     func(childComplexity int) int
+		OpenTime     func(childComplexity int) int
+		SlotCapacity func(childComplexity int) int
+		UpdatedAt    func(childComplexity int) int
+		UpdatedBy    func(childComplexity int) int
 	}
 
 	BranchPaymentSettings struct {
 		BranchID    func(childComplexity int) int
 		PaymentMode func(childComplexity int) int
+	}
+
+	BranchRoom struct {
+		AppointmentTypeIds func(childComplexity int) int
+		BranchID           func(childComplexity int) int
+		ID                 func(childComplexity int) int
+		IsActive           func(childComplexity int) int
+		Name               func(childComplexity int) int
+		RoomCapacity       func(childComplexity int) int
 	}
 
 	BranchService struct {
@@ -208,6 +220,12 @@ type ComplexityRoot struct {
 		PriceCents        func(childComplexity int) int
 		ProviderRoleNames func(childComplexity int) int
 		RequiresProvider  func(childComplexity int) int
+	}
+
+	BranchSlotSettings struct {
+		BranchID     func(childComplexity int) int
+		SlotCapacity func(childComplexity int) int
+		SlotMode     func(childComplexity int) int
 	}
 
 	BranchSpecialHours struct {
@@ -358,6 +376,7 @@ type ComplexityRoot struct {
 		CreateThread                   func(childComplexity int, input model.ThreadInput) int
 		CreateUser                     func(childComplexity int, input model.CreateUserInput) int
 		DeleteBranchHours              func(childComplexity int, id string) int
+		DeleteBranchRoom               func(childComplexity int, id string) int
 		DeleteBranchService            func(childComplexity int, id string, reason string) int
 		DeleteBranchSpecialHours       func(childComplexity int, id string) int
 		DeleteGoal                     func(childComplexity int, id string) int
@@ -397,6 +416,7 @@ type ComplexityRoot struct {
 		SetBranchActive                func(childComplexity int, id string, isActive bool) int
 		SetBranchPaymentMode           func(childComplexity int, mode string) int
 		SetBranchService               func(childComplexity int, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool, requiresProvider bool, providerRoleNames []string) int
+		SetBranchSlotSettings          func(childComplexity int, branchID string, slotMode string, slotCapacity int) int
 		SetNotificationSubscriptions   func(childComplexity int, topics []*model.NotificationTopicInput) int
 		SetPractitionerHours           func(childComplexity int, practitionerID string, days []*model.PractitionerDayInput) int
 		SetRoleActive                  func(childComplexity int, id string, isActive bool) int
@@ -411,6 +431,7 @@ type ComplexityRoot struct {
 		UpdateAssignment               func(childComplexity int, id string, input model.UpdateAssignmentInput) int
 		UpdateBranch                   func(childComplexity int, id string, input model.BranchInput) int
 		UpdateBranchHours              func(childComplexity int, id string, input model.BranchHoursUpdateInput) int
+		UpdateBranchRoom               func(childComplexity int, id string, name *string, roomCapacity *int, appointmentTypeIds []string) int
 		UpdateBranchSpecialHours       func(childComplexity int, id string, input model.BranchSpecialHoursInput) int
 		UpdateGoal                     func(childComplexity int, id string, input model.GoalUpdateInput) int
 		UpdateGuardian                 func(childComplexity int, id string, input model.GuardianUpdateInput) int
@@ -425,6 +446,7 @@ type ComplexityRoot struct {
 		UpdateThread                   func(childComplexity int, id string, input model.ThreadUpdateInput) int
 		UpdateUser                     func(childComplexity int, id string, input model.UpdateUserInput) int
 		UpgradeFormSubmission          func(childComplexity int, input model.UpgradeFormSubmissionInput) int
+		UpsertBranchRoom               func(childComplexity int, branchID string, name string, roomCapacity int, appointmentTypeIds []string) int
 		UpsertProfile                  func(childComplexity int, input model.UserProfileInput) int
 		UpsertSoapNote                 func(childComplexity int, appointmentID string, input model.SoapNoteInput) int
 	}
@@ -583,7 +605,9 @@ type ComplexityRoot struct {
 		BranchHour                       func(childComplexity int, id string) int
 		BranchHours                      func(childComplexity int, branchID *string) int
 		BranchPaymentMode                func(childComplexity int) int
+		BranchRooms                      func(childComplexity int, branchID string) int
 		BranchServices                   func(childComplexity int) int
+		BranchSlotSettings               func(childComplexity int, branchID string) int
 		BranchSpecialHours               func(childComplexity int, branchID *string) int
 		BranchesByTenant                 func(childComplexity int, tenantID string) int
 		ClinicServiceCatalog             func(childComplexity int) int
@@ -846,6 +870,9 @@ type BranchHoursResolver interface {
 	CreatedAt(ctx context.Context, obj *db.BunBranchHours) (string, error)
 	UpdatedAt(ctx context.Context, obj *db.BunBranchHours) (*string, error)
 }
+type BranchRoomResolver interface {
+	AppointmentTypeIds(ctx context.Context, obj *db.BunBranchRoom) ([]string, error)
+}
 type BranchSpecialHoursResolver interface {
 	Month(ctx context.Context, obj *db.BunBranchSpecialHours) (int, error)
 	Day(ctx context.Context, obj *db.BunBranchSpecialHours) (int, error)
@@ -969,6 +996,10 @@ type MutationResolver interface {
 	SetBranchService(ctx context.Context, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool, requiresProvider bool, providerRoleNames []string) (*model.BranchService, error)
 	DeleteBranchService(ctx context.Context, id string, reason string) (bool, error)
 	SetBranchPaymentMode(ctx context.Context, mode string) (*model.BranchPaymentSettings, error)
+	SetBranchSlotSettings(ctx context.Context, branchID string, slotMode string, slotCapacity int) (*db.BunBranchSlotSettings, error)
+	UpsertBranchRoom(ctx context.Context, branchID string, name string, roomCapacity int, appointmentTypeIds []string) (*db.BunBranchRoom, error)
+	UpdateBranchRoom(ctx context.Context, id string, name *string, roomCapacity *int, appointmentTypeIds []string) (*db.BunBranchRoom, error)
+	DeleteBranchRoom(ctx context.Context, id string) (bool, error)
 	HoldAppointmentFunds(ctx context.Context, appointmentID string, patientID string, amountCents int) (bool, error)
 	ReleaseAppointmentFunds(ctx context.Context, appointmentID string) (bool, error)
 	MarkNotificationRead(ctx context.Context, id string) (bool, error)
@@ -1079,6 +1110,8 @@ type QueryResolver interface {
 	PendingTopUps(ctx context.Context, patientID string) ([]*model.PaymentTopUp, error)
 	BranchServices(ctx context.Context) ([]*model.BranchService, error)
 	BranchPaymentMode(ctx context.Context) (string, error)
+	BranchSlotSettings(ctx context.Context, branchID string) (*db.BunBranchSlotSettings, error)
+	BranchRooms(ctx context.Context, branchID string) ([]*db.BunBranchRoom, error)
 	Notifications(ctx context.Context, unreadOnly *bool, limit *int) ([]*db4.BunNotification, error)
 	NotificationUnreadCount(ctx context.Context) (int, error)
 	NotificationTopics(ctx context.Context) ([]*model.NotificationTopic, error)
@@ -1362,6 +1395,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Appointment.RescheduledToID(childComplexity), true
+	case "Appointment.room_id":
+		if e.ComplexityRoot.Appointment.RoomID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Appointment.RoomID(childComplexity), true
 	case "Appointment.scheduled_end":
 		if e.ComplexityRoot.Appointment.ScheduledEnd == nil {
 			break
@@ -1752,6 +1791,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchHours.OpenTime(childComplexity), true
+	case "BranchHours.slot_capacity":
+		if e.ComplexityRoot.BranchHours.SlotCapacity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchHours.SlotCapacity(childComplexity), true
 	case "BranchHours.updated_at":
 		if e.ComplexityRoot.BranchHours.UpdatedAt == nil {
 			break
@@ -1777,6 +1822,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchPaymentSettings.PaymentMode(childComplexity), true
+
+	case "BranchRoom.appointmentTypeIds":
+		if e.ComplexityRoot.BranchRoom.AppointmentTypeIds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchRoom.AppointmentTypeIds(childComplexity), true
+	case "BranchRoom.branchId":
+		if e.ComplexityRoot.BranchRoom.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchRoom.BranchID(childComplexity), true
+	case "BranchRoom.id":
+		if e.ComplexityRoot.BranchRoom.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchRoom.ID(childComplexity), true
+	case "BranchRoom.isActive":
+		if e.ComplexityRoot.BranchRoom.IsActive == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchRoom.IsActive(childComplexity), true
+	case "BranchRoom.name":
+		if e.ComplexityRoot.BranchRoom.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchRoom.Name(childComplexity), true
+	case "BranchRoom.roomCapacity":
+		if e.ComplexityRoot.BranchRoom.RoomCapacity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchRoom.RoomCapacity(childComplexity), true
 
 	case "BranchService.appointmentTypeId":
 		if e.ComplexityRoot.BranchService.AppointmentTypeID == nil {
@@ -1820,6 +1902,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchService.RequiresProvider(childComplexity), true
+
+	case "BranchSlotSettings.branchId":
+		if e.ComplexityRoot.BranchSlotSettings.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchSlotSettings.BranchID(childComplexity), true
+	case "BranchSlotSettings.slotCapacity":
+		if e.ComplexityRoot.BranchSlotSettings.SlotCapacity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchSlotSettings.SlotCapacity(childComplexity), true
+	case "BranchSlotSettings.slotMode":
+		if e.ComplexityRoot.BranchSlotSettings.SlotMode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchSlotSettings.SlotMode(childComplexity), true
 
 	case "BranchSpecialHours.branch_id":
 		if e.ComplexityRoot.BranchSpecialHours.BranchID == nil {
@@ -2693,6 +2794,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteBranchHours(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteBranchRoom":
+		if e.ComplexityRoot.Mutation.DeleteBranchRoom == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteBranchRoom_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteBranchRoom(childComplexity, args["id"].(string)), true
 	case "Mutation.deleteBranchService":
 		if e.ComplexityRoot.Mutation.DeleteBranchService == nil {
 			break
@@ -3117,6 +3229,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetBranchService(childComplexity, args["appointmentTypeId"].(string), args["disciplineId"].(*string), args["priceCents"].(int), args["isOffered"].(bool), args["requiresProvider"].(bool), args["providerRoleNames"].([]string)), true
+	case "Mutation.setBranchSlotSettings":
+		if e.ComplexityRoot.Mutation.SetBranchSlotSettings == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setBranchSlotSettings_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetBranchSlotSettings(childComplexity, args["branchId"].(string), args["slotMode"].(string), args["slotCapacity"].(int)), true
 	case "Mutation.setNotificationSubscriptions":
 		if e.ComplexityRoot.Mutation.SetNotificationSubscriptions == nil {
 			break
@@ -3271,6 +3394,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateBranchHours(childComplexity, args["id"].(string), args["input"].(model.BranchHoursUpdateInput)), true
+	case "Mutation.updateBranchRoom":
+		if e.ComplexityRoot.Mutation.UpdateBranchRoom == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateBranchRoom_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateBranchRoom(childComplexity, args["id"].(string), args["name"].(*string), args["roomCapacity"].(*int), args["appointmentTypeIds"].([]string)), true
 	case "Mutation.updateBranchSpecialHours":
 		if e.ComplexityRoot.Mutation.UpdateBranchSpecialHours == nil {
 			break
@@ -3425,6 +3559,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpgradeFormSubmission(childComplexity, args["input"].(model.UpgradeFormSubmissionInput)), true
+	case "Mutation.upsertBranchRoom":
+		if e.ComplexityRoot.Mutation.UpsertBranchRoom == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_upsertBranchRoom_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpsertBranchRoom(childComplexity, args["branchId"].(string), args["name"].(string), args["roomCapacity"].(int), args["appointmentTypeIds"].([]string)), true
 	case "Mutation.upsertProfile":
 		if e.ComplexityRoot.Mutation.UpsertProfile == nil {
 			break
@@ -4217,12 +4362,34 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.BranchPaymentMode(childComplexity), true
+	case "Query.branchRooms":
+		if e.ComplexityRoot.Query.BranchRooms == nil {
+			break
+		}
+
+		args, err := ec.field_Query_branchRooms_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.BranchRooms(childComplexity, args["branchId"].(string)), true
 	case "Query.branchServices":
 		if e.ComplexityRoot.Query.BranchServices == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Query.BranchServices(childComplexity), true
+	case "Query.branchSlotSettings":
+		if e.ComplexityRoot.Query.BranchSlotSettings == nil {
+			break
+		}
+
+		args, err := ec.field_Query_branchSlotSettings_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.BranchSlotSettings(childComplexity, args["branchId"].(string)), true
 	case "Query.branchSpecialHours":
 		if e.ComplexityRoot.Query.BranchSpecialHours == nil {
 			break
@@ -5966,6 +6133,7 @@ type BranchHours {
   day_of_week: Int!
   open_time: String
   close_time: String
+  slot_capacity: Int
   is_active: Boolean!
   created_at: DateTime!
   updated_at: DateTime
@@ -6110,9 +6278,25 @@ type BranchPaymentSettings {
   paymentMode: String!
 }
 
+type BranchSlotSettings {
+  branchId: ID!
+  slotMode: String!
+  slotCapacity: Int!
+}
+
+type BranchRoom {
+  id: ID!
+  branchId: ID!
+  name: String!
+  roomCapacity: Int!
+  isActive: Boolean!
+  appointmentTypeIds: [ID!]!
+}
+
 type Appointment {
   id: ID!
   branch_id: ID!
+  room_id: ID
   patient_id: ID!
   # A booking can be created before a therapist is chosen; it is assigned later.
   practitioner_id: ID
@@ -6205,6 +6389,7 @@ input BranchHoursInput {
   day_of_week: Int!
   open_time: String
   close_time: String
+  slot_capacity: Int
 }
 
 # Date-specific override of the weekly hours (holiday or special opening).
@@ -6237,6 +6422,7 @@ input BranchHoursUpdateInput {
   day_of_week: Int
   open_time: String
   close_time: String
+  slot_capacity: Int
   is_active: Boolean
 }
 
@@ -6326,12 +6512,14 @@ input AppointmentInput {
   slot_id: ID
   appointment_type_id: ID
   discipline_id: ID
+  room_id: ID
 }
 
 input AppointmentUpdateInput {
   status: String
   note: String
   practitioner_id: ID
+  room_id: ID
 }
 
 input CancelAppointmentInput {
@@ -6343,6 +6531,7 @@ input RescheduleAppointmentInput {
   scheduled_start: DateTime!
   scheduled_end: DateTime!
   reason: String!
+  room_id: ID
 }
 
 input AppointmentGoalUpdateInput {
@@ -6620,6 +6809,8 @@ type Query {
   pendingTopUps(patientId: ID!): [PaymentTopUp!]!
   branchServices: [BranchService!]!
   branchPaymentMode: String!
+  branchSlotSettings(branchId: ID!): BranchSlotSettings
+  branchRooms(branchId: ID!): [BranchRoom!]!
   notifications(unreadOnly: Boolean = false, limit: Int = 30): [Notification!]!
   notificationUnreadCount: Int!
   notificationTopics: [NotificationTopic!]!
@@ -6731,6 +6922,10 @@ type Mutation {
   ): BranchService!
   deleteBranchService(id: ID!, reason: String!): Boolean!
   setBranchPaymentMode(mode: String!): BranchPaymentSettings!
+  setBranchSlotSettings(branchId: ID!, slotMode: String!, slotCapacity: Int!): BranchSlotSettings!
+  upsertBranchRoom(branchId: ID!, name: String!, roomCapacity: Int!, appointmentTypeIds: [ID!]!): BranchRoom!
+  updateBranchRoom(id: ID!, name: String, roomCapacity: Int, appointmentTypeIds: [ID!]): BranchRoom!
+  deleteBranchRoom(id: ID!): Boolean!
   holdAppointmentFunds(appointmentId: ID!, patientId: ID!, amountCents: Int!): Boolean!
   releaseAppointmentFunds(appointmentId: ID!): Boolean!
   markNotificationRead(id: ID!): Boolean!
@@ -6809,6 +7004,8 @@ func (ec *executionContext) childFields_Appointment(ctx context.Context, field g
 		return ec.fieldContext_Appointment_id(ctx, field)
 	case "branch_id":
 		return ec.fieldContext_Appointment_branch_id(ctx, field)
+	case "room_id":
+		return ec.fieldContext_Appointment_room_id(ctx, field)
 	case "patient_id":
 		return ec.fieldContext_Appointment_patient_id(ctx, field)
 	case "practitioner_id":
@@ -6999,6 +7196,8 @@ func (ec *executionContext) childFields_BranchHours(ctx context.Context, field g
 		return ec.fieldContext_BranchHours_open_time(ctx, field)
 	case "close_time":
 		return ec.fieldContext_BranchHours_close_time(ctx, field)
+	case "slot_capacity":
+		return ec.fieldContext_BranchHours_slot_capacity(ctx, field)
 	case "is_active":
 		return ec.fieldContext_BranchHours_is_active(ctx, field)
 	case "created_at":
@@ -7023,6 +7222,24 @@ func (ec *executionContext) childFields_BranchPaymentSettings(ctx context.Contex
 	return nil, fmt.Errorf("no field named %q was found under type BranchPaymentSettings", field.Name)
 }
 
+func (ec *executionContext) childFields_BranchRoom(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_BranchRoom_id(ctx, field)
+	case "branchId":
+		return ec.fieldContext_BranchRoom_branchId(ctx, field)
+	case "name":
+		return ec.fieldContext_BranchRoom_name(ctx, field)
+	case "roomCapacity":
+		return ec.fieldContext_BranchRoom_roomCapacity(ctx, field)
+	case "isActive":
+		return ec.fieldContext_BranchRoom_isActive(ctx, field)
+	case "appointmentTypeIds":
+		return ec.fieldContext_BranchRoom_appointmentTypeIds(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type BranchRoom", field.Name)
+}
+
 func (ec *executionContext) childFields_BranchService(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -7041,6 +7258,18 @@ func (ec *executionContext) childFields_BranchService(ctx context.Context, field
 		return ec.fieldContext_BranchService_providerRoleNames(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type BranchService", field.Name)
+}
+
+func (ec *executionContext) childFields_BranchSlotSettings(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "branchId":
+		return ec.fieldContext_BranchSlotSettings_branchId(ctx, field)
+	case "slotMode":
+		return ec.fieldContext_BranchSlotSettings_slotMode(ctx, field)
+	case "slotCapacity":
+		return ec.fieldContext_BranchSlotSettings_slotCapacity(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type BranchSlotSettings", field.Name)
 }
 
 func (ec *executionContext) childFields_BranchSpecialHours(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -8485,6 +8714,20 @@ func (ec *executionContext) field_Mutation_deleteBranchHours_args(ctx context.Co
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_deleteBranchRoom_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_deleteBranchService_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -9169,6 +9412,36 @@ func (ec *executionContext) field_Mutation_setBranchService_args(ctx context.Con
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_setBranchSlotSettings_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "slotMode",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["slotMode"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "slotCapacity",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["slotCapacity"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_setNotificationSubscriptions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -9428,6 +9701,44 @@ func (ec *executionContext) field_Mutation_updateBranchHours_args(ctx context.Co
 		return nil, err
 	}
 	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateBranchRoom_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "name",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["name"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roomCapacity",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["roomCapacity"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "appointmentTypeIds",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalOID2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["appointmentTypeIds"] = arg3
 	return args, nil
 }
 
@@ -9761,6 +10072,44 @@ func (ec *executionContext) field_Mutation_upgradeFormSubmission_args(ctx contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_upsertBranchRoom_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "name",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["name"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roomCapacity",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["roomCapacity"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "appointmentTypeIds",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["appointmentTypeIds"] = arg3
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_upsertProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -9948,6 +10297,34 @@ func (ec *executionContext) field_Query_branchHours_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["branch_id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_branchRooms_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_branchSlotSettings_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
 	return args, nil
 }
 
@@ -11198,6 +11575,29 @@ func (ec *executionContext) _Appointment_branch_id(ctx context.Context, field gr
 	)
 }
 func (ec *executionContext) fieldContext_Appointment_branch_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Appointment", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _Appointment_room_id(ctx context.Context, field graphql.CollectedField, obj *db.BunAppointment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Appointment_room_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RoomID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Appointment_room_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Appointment", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
@@ -13044,6 +13444,29 @@ func (ec *executionContext) fieldContext_BranchHours_close_time(_ context.Contex
 	return graphql.NewScalarFieldContext("BranchHours", field, true, true, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _BranchHours_slot_capacity(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchHours) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchHours_slot_capacity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SlotCapacity, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BranchHours_slot_capacity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchHours", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
 func (ec *executionContext) _BranchHours_is_active(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchHours) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13205,6 +13628,144 @@ func (ec *executionContext) fieldContext_BranchPaymentSettings_paymentMode(_ con
 	return graphql.NewScalarFieldContext("BranchPaymentSettings", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _BranchRoom_id(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchRoom) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchRoom_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchRoom_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchRoom", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _BranchRoom_branchId(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchRoom) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchRoom_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchRoom_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchRoom", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _BranchRoom_name(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchRoom) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchRoom_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchRoom_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchRoom", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _BranchRoom_roomCapacity(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchRoom) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchRoom_roomCapacity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RoomCapacity, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchRoom_roomCapacity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchRoom", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _BranchRoom_isActive(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchRoom) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchRoom_isActive(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsActive, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchRoom_isActive(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchRoom", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _BranchRoom_appointmentTypeIds(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchRoom) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchRoom_appointmentTypeIds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.BranchRoom().AppointmentTypeIds(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNID2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchRoom_appointmentTypeIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchRoom", field, true, true, errors.New("field of type ID does not have child fields"))
+}
+
 func (ec *executionContext) _BranchService_id(ctx context.Context, field graphql.CollectedField, obj *model.BranchService) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13364,6 +13925,75 @@ func (ec *executionContext) _BranchService_providerRoleNames(ctx context.Context
 }
 func (ec *executionContext) fieldContext_BranchService_providerRoleNames(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BranchService", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _BranchSlotSettings_branchId(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchSlotSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchSlotSettings_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchSlotSettings_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchSlotSettings", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _BranchSlotSettings_slotMode(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchSlotSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchSlotSettings_slotMode(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SlotMode, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchSlotSettings_slotMode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchSlotSettings", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _BranchSlotSettings_slotCapacity(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchSlotSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchSlotSettings_slotCapacity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SlotCapacity, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchSlotSettings_slotCapacity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchSlotSettings", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
 func (ec *executionContext) _BranchSpecialHours_id(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchSpecialHours) (ret graphql.Marshaler) {
@@ -19590,6 +20220,182 @@ func (ec *executionContext) fieldContext_Mutation_setBranchPaymentMode(ctx conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setBranchSlotSettings(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setBranchSlotSettings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetBranchSlotSettings(ctx, fc.Args["branchId"].(string), fc.Args["slotMode"].(string), fc.Args["slotCapacity"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db.BunBranchSlotSettings) graphql.Marshaler {
+			return ec.marshalNBranchSlotSettings2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchSlotSettings(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setBranchSlotSettings(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchSlotSettings(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setBranchSlotSettings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_upsertBranchRoom(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_upsertBranchRoom(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpsertBranchRoom(ctx, fc.Args["branchId"].(string), fc.Args["name"].(string), fc.Args["roomCapacity"].(int), fc.Args["appointmentTypeIds"].([]string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db.BunBranchRoom) graphql.Marshaler {
+			return ec.marshalNBranchRoom2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchRoom(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_upsertBranchRoom(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchRoom(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_upsertBranchRoom_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateBranchRoom(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateBranchRoom(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateBranchRoom(ctx, fc.Args["id"].(string), fc.Args["name"].(*string), fc.Args["roomCapacity"].(*int), fc.Args["appointmentTypeIds"].([]string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db.BunBranchRoom) graphql.Marshaler {
+			return ec.marshalNBranchRoom2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchRoom(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateBranchRoom(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchRoom(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateBranchRoom_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteBranchRoom(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteBranchRoom(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteBranchRoom(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteBranchRoom(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteBranchRoom_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_holdAppointmentFunds(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -24831,6 +25637,94 @@ func (ec *executionContext) fieldContext_Query_branchPaymentMode(_ context.Conte
 	return graphql.NewScalarFieldContext("Query", field, true, true, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _Query_branchSlotSettings(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_branchSlotSettings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().BranchSlotSettings(ctx, fc.Args["branchId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db.BunBranchSlotSettings) graphql.Marshaler {
+			return ec.marshalOBranchSlotSettings2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchSlotSettings(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_branchSlotSettings(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchSlotSettings(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_branchSlotSettings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_branchRooms(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_branchRooms(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().BranchRooms(ctx, fc.Args["branchId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db.BunBranchRoom) graphql.Marshaler {
+			return ec.marshalNBranchRoom2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchRoomᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_branchRooms(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchRoom(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_branchRooms_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_notifications(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -29016,7 +29910,7 @@ func (ec *executionContext) unmarshalInputAppointmentInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"patient_id", "practitioner_id", "scheduled_start", "scheduled_end", "note", "slot_id", "appointment_type_id", "discipline_id"}
+	fieldsInOrder := [...]string{"patient_id", "practitioner_id", "scheduled_start", "scheduled_end", "note", "slot_id", "appointment_type_id", "discipline_id", "room_id"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -29079,6 +29973,13 @@ func (ec *executionContext) unmarshalInputAppointmentInput(ctx context.Context, 
 				return it, err
 			}
 			it.DisciplineID = data
+		case "room_id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("room_id"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoomID = data
 		}
 	}
 	return it, nil
@@ -29146,7 +30047,7 @@ func (ec *executionContext) unmarshalInputAppointmentUpdateInput(ctx context.Con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"status", "note", "practitioner_id"}
+	fieldsInOrder := [...]string{"status", "note", "practitioner_id", "room_id"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -29174,6 +30075,13 @@ func (ec *executionContext) unmarshalInputAppointmentUpdateInput(ctx context.Con
 				return it, err
 			}
 			it.PractitionerID = data
+		case "room_id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("room_id"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoomID = data
 		}
 	}
 	return it, nil
@@ -29255,7 +30163,7 @@ func (ec *executionContext) unmarshalInputBranchHoursInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"day_of_week", "open_time", "close_time"}
+	fieldsInOrder := [...]string{"day_of_week", "open_time", "close_time", "slot_capacity"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -29283,6 +30191,13 @@ func (ec *executionContext) unmarshalInputBranchHoursInput(ctx context.Context, 
 				return it, err
 			}
 			it.CloseTime = data
+		case "slot_capacity":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("slot_capacity"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SlotCapacity = data
 		}
 	}
 	return it, nil
@@ -29299,7 +30214,7 @@ func (ec *executionContext) unmarshalInputBranchHoursUpdateInput(ctx context.Con
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"day_of_week", "open_time", "close_time", "is_active"}
+	fieldsInOrder := [...]string{"day_of_week", "open_time", "close_time", "slot_capacity", "is_active"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -29327,6 +30242,13 @@ func (ec *executionContext) unmarshalInputBranchHoursUpdateInput(ctx context.Con
 				return it, err
 			}
 			it.CloseTime = data
+		case "slot_capacity":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("slot_capacity"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SlotCapacity = data
 		case "is_active":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("is_active"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -30880,7 +31802,7 @@ func (ec *executionContext) unmarshalInputRescheduleAppointmentInput(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"practitioner_id", "scheduled_start", "scheduled_end", "reason"}
+	fieldsInOrder := [...]string{"practitioner_id", "scheduled_start", "scheduled_end", "reason", "room_id"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -30915,6 +31837,13 @@ func (ec *executionContext) unmarshalInputRescheduleAppointmentInput(ctx context
 				return it, err
 			}
 			it.Reason = data
+		case "room_id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("room_id"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoomID = data
 		}
 	}
 	return it, nil
@@ -31903,6 +32832,11 @@ func (ec *executionContext) _Appointment(ctx context.Context, sel ast.SelectionS
 		case "branch_id":
 			out.Values[i] = ec._Appointment_branch_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "room_id":
+			out.Values[i] = ec._Appointment_room_id(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "patient_id":
@@ -33346,6 +34280,11 @@ func (ec *executionContext) _BranchHours(ctx context.Context, sel ast.SelectionS
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "slot_capacity":
+			out.Values[i] = ec._BranchHours_slot_capacity(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "is_active":
 			out.Values[i] = ec._BranchHours_is_active(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -33501,6 +34440,102 @@ func (ec *executionContext) _BranchPaymentSettings(ctx context.Context, sel ast.
 	return out
 }
 
+var branchRoomImplementors = []string{"BranchRoom"}
+
+func (ec *executionContext) _BranchRoom(ctx context.Context, sel ast.SelectionSet, obj *db.BunBranchRoom) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, branchRoomImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BranchRoom")
+		case "id":
+			out.Values[i] = ec._BranchRoom_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "branchId":
+			out.Values[i] = ec._BranchRoom_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "name":
+			out.Values[i] = ec._BranchRoom_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "roomCapacity":
+			out.Values[i] = ec._BranchRoom_roomCapacity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "isActive":
+			out.Values[i] = ec._BranchRoom_isActive(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "appointmentTypeIds":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._BranchRoom_appointmentTypeIds(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var branchServiceImplementors = []string{"BranchService"}
 
 func (ec *executionContext) _BranchService(ctx context.Context, sel ast.SelectionSet, obj *model.BranchService) graphql.Marshaler {
@@ -33545,6 +34580,54 @@ func (ec *executionContext) _BranchService(ctx context.Context, sel ast.Selectio
 			}
 		case "providerRoleNames":
 			out.Values[i] = ec._BranchService_providerRoleNames(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var branchSlotSettingsImplementors = []string{"BranchSlotSettings"}
+
+func (ec *executionContext) _BranchSlotSettings(ctx context.Context, sel ast.SelectionSet, obj *db.BunBranchSlotSettings) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, branchSlotSettingsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BranchSlotSettings")
+		case "branchId":
+			out.Values[i] = ec._BranchSlotSettings_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "slotMode":
+			out.Values[i] = ec._BranchSlotSettings_slotMode(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "slotCapacity":
+			out.Values[i] = ec._BranchSlotSettings_slotCapacity(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -35507,6 +36590,34 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "setBranchPaymentMode":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setBranchPaymentMode(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setBranchSlotSettings":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setBranchSlotSettings(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "upsertBranchRoom":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_upsertBranchRoom(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateBranchRoom":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateBranchRoom(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteBranchRoom":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteBranchRoom(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -38676,6 +39787,50 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "branchSlotSettings":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_branchSlotSettings(ctx, field)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "branchRooms":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_branchRooms(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "notifications":
 			field := field
 
@@ -41101,6 +42256,36 @@ func (ec *executionContext) marshalNBranchPaymentSettings2ᚖgithubᚗcomᚋclin
 	return ec._BranchPaymentSettings(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNBranchRoom2githubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchRoom(ctx context.Context, sel ast.SelectionSet, v db.BunBranchRoom) graphql.Marshaler {
+	return ec._BranchRoom(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNBranchRoom2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchRoomᚄ(ctx context.Context, sel ast.SelectionSet, v []*db.BunBranchRoom) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBranchRoom2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchRoom(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBranchRoom2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchRoom(ctx context.Context, sel ast.SelectionSet, v *db.BunBranchRoom) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BranchRoom(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNBranchService2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐBranchService(ctx context.Context, sel ast.SelectionSet, v model.BranchService) graphql.Marshaler {
 	return ec._BranchService(ctx, sel, &v)
 }
@@ -41129,6 +42314,20 @@ func (ec *executionContext) marshalNBranchService2ᚖgithubᚗcomᚋclinicmanage
 		return graphql.Null
 	}
 	return ec._BranchService(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNBranchSlotSettings2githubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchSlotSettings(ctx context.Context, sel ast.SelectionSet, v db.BunBranchSlotSettings) graphql.Marshaler {
+	return ec._BranchSlotSettings(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNBranchSlotSettings2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchSlotSettings(ctx context.Context, sel ast.SelectionSet, v *db.BunBranchSlotSettings) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BranchSlotSettings(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNBranchSpecialHours2githubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchSpecialHours(ctx context.Context, sel ast.SelectionSet, v db.BunBranchSpecialHours) graphql.Marshaler {
@@ -42649,6 +43848,13 @@ func (ec *executionContext) marshalOBranchHours2ᚖgithubᚗcomᚋclinicmanager�
 		return graphql.Null
 	}
 	return ec._BranchHours(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOBranchSlotSettings2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchSlotSettings(ctx context.Context, sel ast.SelectionSet, v *db.BunBranchSlotSettings) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._BranchSlotSettings(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalODateTime2ᚖstring(ctx context.Context, v any) (*string, error) {

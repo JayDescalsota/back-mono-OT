@@ -17,6 +17,7 @@ type AppointmentInput struct {
 	SlotID            *string `json:"slot_id,omitempty"`
 	AppointmentTypeID *string `json:"appointment_type_id,omitempty"`
 	DisciplineID      *string `json:"discipline_id,omitempty"`
+	RoomID            *string `json:"room_id,omitempty"`
 }
 
 type AppointmentSlotsFilter struct {
@@ -30,6 +31,7 @@ type AppointmentUpdateInput struct {
 	Status         *string `json:"status,omitempty"`
 	Note           *string `json:"note,omitempty"`
 	PractitionerID *string `json:"practitioner_id,omitempty"`
+	RoomID         *string `json:"room_id,omitempty"`
 }
 
 type AppointmentsFilter struct {
@@ -42,16 +44,18 @@ type AppointmentsFilter struct {
 }
 
 type BranchHoursInput struct {
-	DayOfWeek int     `json:"day_of_week"`
-	OpenTime  *string `json:"open_time,omitempty"`
-	CloseTime *string `json:"close_time,omitempty"`
+	DayOfWeek    int     `json:"day_of_week"`
+	OpenTime     *string `json:"open_time,omitempty"`
+	CloseTime    *string `json:"close_time,omitempty"`
+	SlotCapacity *int    `json:"slot_capacity,omitempty"`
 }
 
 type BranchHoursUpdateInput struct {
-	DayOfWeek *int    `json:"day_of_week,omitempty"`
-	OpenTime  *string `json:"open_time,omitempty"`
-	CloseTime *string `json:"close_time,omitempty"`
-	IsActive  *bool   `json:"is_active,omitempty"`
+	DayOfWeek    *int    `json:"day_of_week,omitempty"`
+	OpenTime     *string `json:"open_time,omitempty"`
+	CloseTime    *string `json:"close_time,omitempty"`
+	SlotCapacity *int    `json:"slot_capacity,omitempty"`
+	IsActive     *bool   `json:"is_active,omitempty"`
 }
 
 type BranchSpecialHoursInput struct {
@@ -128,6 +132,7 @@ type RescheduleAppointmentInput struct {
 	ScheduledStart string  `json:"scheduled_start"`
 	ScheduledEnd   string  `json:"scheduled_end"`
 	Reason         string  `json:"reason"`
+	RoomID         *string `json:"room_id,omitempty"`
 }
 
 type ScheduleExceptionInput struct {

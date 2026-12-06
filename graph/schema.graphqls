@@ -371,6 +371,7 @@ type BranchHours {
   day_of_week: Int!
   open_time: String
   close_time: String
+  slot_capacity: Int
   is_active: Boolean!
   created_at: DateTime!
   updated_at: DateTime
@@ -515,9 +516,25 @@ type BranchPaymentSettings {
   paymentMode: String!
 }
 
+type BranchSlotSettings {
+  branchId: ID!
+  slotMode: String!
+  slotCapacity: Int!
+}
+
+type BranchRoom {
+  id: ID!
+  branchId: ID!
+  name: String!
+  roomCapacity: Int!
+  isActive: Boolean!
+  appointmentTypeIds: [ID!]!
+}
+
 type Appointment {
   id: ID!
   branch_id: ID!
+  room_id: ID
   patient_id: ID!
   # A booking can be created before a therapist is chosen; it is assigned later.
   practitioner_id: ID
@@ -610,6 +627,7 @@ input BranchHoursInput {
   day_of_week: Int!
   open_time: String
   close_time: String
+  slot_capacity: Int
 }
 
 # Date-specific override of the weekly hours (holiday or special opening).
@@ -642,6 +660,7 @@ input BranchHoursUpdateInput {
   day_of_week: Int
   open_time: String
   close_time: String
+  slot_capacity: Int
   is_active: Boolean
 }
 
@@ -731,12 +750,14 @@ input AppointmentInput {
   slot_id: ID
   appointment_type_id: ID
   discipline_id: ID
+  room_id: ID
 }
 
 input AppointmentUpdateInput {
   status: String
   note: String
   practitioner_id: ID
+  room_id: ID
 }
 
 input CancelAppointmentInput {
@@ -748,6 +769,7 @@ input RescheduleAppointmentInput {
   scheduled_start: DateTime!
   scheduled_end: DateTime!
   reason: String!
+  room_id: ID
 }
 
 input AppointmentGoalUpdateInput {
@@ -1025,6 +1047,8 @@ type Query {
   pendingTopUps(patientId: ID!): [PaymentTopUp!]!
   branchServices: [BranchService!]!
   branchPaymentMode: String!
+  branchSlotSettings(branchId: ID!): BranchSlotSettings
+  branchRooms(branchId: ID!): [BranchRoom!]!
   notifications(unreadOnly: Boolean = false, limit: Int = 30): [Notification!]!
   notificationUnreadCount: Int!
   notificationTopics: [NotificationTopic!]!
@@ -1136,6 +1160,10 @@ type Mutation {
   ): BranchService!
   deleteBranchService(id: ID!, reason: String!): Boolean!
   setBranchPaymentMode(mode: String!): BranchPaymentSettings!
+  setBranchSlotSettings(branchId: ID!, slotMode: String!, slotCapacity: Int!): BranchSlotSettings!
+  upsertBranchRoom(branchId: ID!, name: String!, roomCapacity: Int!, appointmentTypeIds: [ID!]!): BranchRoom!
+  updateBranchRoom(id: ID!, name: String, roomCapacity: Int, appointmentTypeIds: [ID!]): BranchRoom!
+  deleteBranchRoom(id: ID!): Boolean!
   holdAppointmentFunds(appointmentId: ID!, patientId: ID!, amountCents: Int!): Boolean!
   releaseAppointmentFunds(appointmentId: ID!): Boolean!
   markNotificationRead(id: ID!): Boolean!

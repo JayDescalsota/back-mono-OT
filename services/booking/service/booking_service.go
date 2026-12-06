@@ -561,6 +561,7 @@ func (s *BookingService) CreateBranchHours(ctx context.Context, input model.Bran
 		RecurrenceRule: rruleFromDay(input.DayOfWeek),
 		OpenTime:       parseTimeVal(ptrStr(input.OpenTime)),
 		CloseTime:      parseTimeVal(ptrStr(input.CloseTime)),
+		SlotCapacity:   positiveIntPtr(input.SlotCapacity),
 		EffectiveFrom:  time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC),
 		IsActive:       true,
 		CreatedAt:      now,
@@ -591,6 +592,9 @@ func (s *BookingService) UpdateBranchHours(ctx context.Context, id string, input
 	}
 	if input.CloseTime != nil {
 		existing.CloseTime = parseTimeVal(*input.CloseTime)
+	}
+	if input.SlotCapacity != nil {
+		existing.SlotCapacity = positiveIntPtr(input.SlotCapacity)
 	}
 	if input.IsActive != nil {
 		existing.IsActive = *input.IsActive
@@ -1731,11 +1735,15 @@ func (s *BookingService) CreateAppointment(ctx context.Context, input model.Appo
 		priceCents = price
 	}
 
+	if err := s.validateSlotCapacity(ctx, tctx.BranchID, input.RoomID, appointmentTypeID, startAt, endAt, nil); err != nil {
+		return nil, err
+	}
 	m := &db.BunAppointment{
 		ID:                uuid.NewString(),
 		TenantID:          tctx.TenantID,
 		AppointmentSlotID: input.SlotID,
 		BranchID:          tctx.BranchID,
+		RoomID:            normalizeRoomID(input.RoomID),
 		PatientID:         patientID,
 		PractitionerID:    practitionerID,
 		AppointmentTypeID: appointmentTypeID,
@@ -1794,6 +1802,16 @@ func (s *BookingService) UpdateAppointment(ctx context.Context, id string, input
 			}
 			existing.PractitionerID = input.PractitionerID
 		}
+	}
+	if input.RoomID != nil {
+		if existing.Status != "PENDING" && existing.Status != "CONFIRMED" {
+			return nil, fmt.Errorf("cannot change room for appointment in status %s", existing.Status)
+		}
+		// Validates room-mode requirement, service fit and capacity, ignoring this booking itself.
+		if err := s.validateSlotCapacity(ctx, existing.BranchID, input.RoomID, existing.AppointmentTypeID, existing.StartAt, existing.EndAt, &existing.ID); err != nil {
+			return nil, err
+		}
+		existing.RoomID = normalizeRoomID(input.RoomID)
 	}
 	existing.UpdatedAt = time.Now()
 	existing.UpdatedAction = "UPDATE"
@@ -1991,6 +2009,14 @@ func (s *BookingService) RescheduleAppointment(ctx context.Context, id string, i
 		}
 	}
 
+	roomID := existing.RoomID
+	if input.RoomID != nil {
+		roomID = normalizeRoomID(input.RoomID)
+	}
+	if err := s.validateSlotCapacity(ctx, existing.BranchID, roomID, existing.AppointmentTypeID, startAt, endAt, &existing.ID); err != nil {
+		return nil, err
+	}
+
 	now := time.Now()
 	oldStatus := existing.Status
 	newPractitionerID := existing.PractitionerID
@@ -2011,8 +2037,12 @@ func (s *BookingService) RescheduleAppointment(ctx context.Context, id string, i
 		ID:                uuid.New().String(),
 		TenantID:          existing.TenantID,
 		BranchID:          existing.BranchID,
+		RoomID:            roomID,
 		PatientID:         existing.PatientID,
 		PractitionerID:    newPractitionerID,
+		AppointmentTypeID: existing.AppointmentTypeID,
+		DisciplineID:      existing.DisciplineID,
+		PriceCents:        existing.PriceCents,
 		AppointmentSlotID: existing.AppointmentSlotID,
 		StartAt:           startAt,
 		EndAt:             endAt,
@@ -2367,4 +2397,315 @@ func derefStr(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func normalizeRoomID(roomID *string) *string {
+	if roomID == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*roomID)
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
+func (s *BookingService) GetBranchSlotSettings(ctx context.Context, branchID string) (*db.BunBranchSlotSettings, error) {
+	return s.BookingRepository.GetBranchSlotSettings(ctx, branchID)
+}
+
+func (s *BookingService) SetBranchSlotSettings(ctx context.Context, branchID, slotMode string, slotCapacity int) (*db.BunBranchSlotSettings, error) {
+	slotMode = strings.TrimSpace(strings.ToLower(slotMode))
+	if slotMode != "manual" && slotMode != "provider" && slotMode != "room" {
+		return nil, fmt.Errorf("invalid slot mode %q", slotMode)
+	}
+	if slotCapacity <= 0 {
+		return nil, fmt.Errorf("slot capacity must be positive")
+	}
+	upcoming, err := s.BookingRepository.ListUpcomingAppointmentsByBranch(ctx, branchID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkUpcomingOverflow(upcoming, slotMode, slotCapacity); err != nil {
+		return nil, err
+	}
+	tctx := sharedCtx.FromContext(ctx)
+	m := &db.BunBranchSlotSettings{
+		BranchID:     branchID,
+		TenantID:     tctx.TenantID,
+		SlotMode:     slotMode,
+		SlotCapacity: slotCapacity,
+		CreatedAt:    time.Now(),
+	}
+	if err := s.BookingRepository.UpsertBranchSlotSettings(ctx, m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func (s *BookingService) ListBranchRooms(ctx context.Context, branchID string) ([]*db.BunBranchRoom, error) {
+	return s.BookingRepository.ListRoomsByBranch(ctx, branchID)
+}
+
+func (s *BookingService) GetBranchRoom(ctx context.Context, id string) (*db.BunBranchRoom, error) {
+	return s.BookingRepository.GetRoomByID(ctx, id)
+}
+
+func (s *BookingService) CreateBranchRoom(ctx context.Context, branchID, name string, roomCapacity int, appointmentTypeIDs []string) (*db.BunBranchRoom, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, fmt.Errorf("room name is required")
+	}
+	if roomCapacity <= 0 {
+		return nil, fmt.Errorf("room capacity must be positive")
+	}
+	tctx := sharedCtx.FromContext(ctx)
+	m := &db.BunBranchRoom{
+		ID:           uuid.NewString(),
+		TenantID:     tctx.TenantID,
+		BranchID:     branchID,
+		Name:         name,
+		RoomCapacity: roomCapacity,
+		IsActive:     true,
+		CreatedAt:    time.Now(),
+	}
+	if err := s.BookingRepository.CreateRoom(ctx, m, appointmentTypeIDs); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func (s *BookingService) UpdateBranchRoom(ctx context.Context, id string, name *string, roomCapacity *int, appointmentTypeIDs *[]string) (*db.BunBranchRoom, error) {
+	m, err := s.BookingRepository.GetRoomByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return nil, fmt.Errorf("room not found")
+	}
+	if name != nil {
+		v := strings.TrimSpace(*name)
+		if v == "" {
+			return nil, fmt.Errorf("room name is required")
+		}
+		m.Name = v
+	}
+	if roomCapacity != nil {
+		if *roomCapacity <= 0 {
+			return nil, fmt.Errorf("room capacity must be positive")
+		}
+		m.RoomCapacity = *roomCapacity
+	}
+	now := time.Now()
+	m.UpdatedAt = &now
+	var ids []string
+	if appointmentTypeIDs != nil {
+		ids = *appointmentTypeIDs
+	} else {
+		existing, err := s.BookingRepository.GetRoomAppointmentTypeIDs(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		ids = existing
+	}
+	if err := s.BookingRepository.UpdateRoom(ctx, m, ids); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func (s *BookingService) DeleteBranchRoom(ctx context.Context, id string) error {
+	return s.BookingRepository.DeleteRoom(ctx, id)
+}
+
+func (s *BookingService) GetRoomAppointmentTypeIDs(ctx context.Context, roomID string) ([]string, error) {
+	return s.BookingRepository.GetRoomAppointmentTypeIDs(ctx, roomID)
+}
+
+func (s *BookingService) validateSlotCapacity(ctx context.Context, branchID string, roomID *string, appointmentTypeID *string, startAt, endAt time.Time, excludeAppointmentID *string) error {
+	settings, err := s.BookingRepository.GetBranchSlotSettings(ctx, branchID)
+	if err != nil {
+		return err
+	}
+	slotMode := "manual"
+	slotCapacity := 4
+	if settings != nil {
+		slotMode = settings.SlotMode
+		slotCapacity = settings.SlotCapacity
+	}
+	roomID = normalizeRoomID(roomID)
+	if slotMode == "room" && roomID == nil {
+		return fmt.Errorf("room is required when slot mode is room")
+	}
+	// A room is optional outside room mode, but when chosen it must fit the
+	// service and have capacity.
+	if roomID != nil {
+		room, err := s.BookingRepository.GetRoomByID(ctx, *roomID)
+		if err != nil {
+			return err
+		}
+		if room == nil || !room.IsActive || room.BranchID != branchID {
+			return fmt.Errorf("room not found")
+		}
+		if appointmentTypeID != nil && *appointmentTypeID != "" {
+			allowed, err := s.BookingRepository.GetRoomAppointmentTypeIDs(ctx, *roomID)
+			if err != nil {
+				return err
+			}
+			if len(allowed) > 0 {
+				ok := false
+				for _, v := range allowed {
+					if v == *appointmentTypeID {
+						ok = true
+						break
+					}
+				}
+				if !ok {
+					return fmt.Errorf("selected room does not support the chosen appointment type")
+				}
+			}
+		}
+		count, err := s.BookingRepository.CountOverlappingAppointments(ctx, branchID, roomID, startAt, endAt, excludeAppointmentID)
+		if err != nil {
+			return err
+		}
+		cap := room.RoomCapacity
+		if count >= cap {
+			return fmt.Errorf("selected room is fully booked for that time slot")
+		}
+		if slotMode == "room" {
+			return nil
+		}
+	}
+	if slotMode == "provider" {
+		providers, err := s.countAvailableProvidersAtSlot(ctx, branchID, startAt, endAt)
+		if err != nil {
+			return err
+		}
+		if providers <= 0 {
+			return fmt.Errorf("no providers are available for that time slot")
+		}
+		count, err := s.BookingRepository.CountOverlappingAppointments(ctx, branchID, nil, startAt, endAt, excludeAppointmentID)
+		if err != nil {
+			return err
+		}
+		if count >= providers {
+			return fmt.Errorf("slot is fully booked for that time — all providers are busy")
+		}
+		return nil
+	}
+	// manual: the weekday's slot capacity overrides the branch default
+	slotCapacity = s.dayManualCapacity(ctx, branchID, startAt, slotCapacity)
+	count, err := s.BookingRepository.CountOverlappingAppointments(ctx, branchID, nil, startAt, endAt, excludeAppointmentID)
+	if err != nil {
+		return err
+	}
+	if count >= slotCapacity {
+		return fmt.Errorf("slot is fully booked (capacity %d)", slotCapacity)
+	}
+	return nil
+}
+
+func (s *BookingService) countAvailableProvidersAtSlot(ctx context.Context, branchID string, startAt, endAt time.Time) (int, error) {
+	if s.BranchTimezone == nil {
+		settings, err := s.BookingRepository.GetBranchSlotSettings(ctx, branchID)
+		if err != nil {
+			return 0, err
+		}
+		_ = settings
+	}
+	loc := s.branchLocation(ctx, branchID)
+	localStart := startAt.In(loc)
+	branchHours, err := s.BookingRepository.FindBranchHoursByBranch(ctx, branchID)
+	if err != nil {
+		return 0, err
+	}
+	_ = branchHours
+	_ = localStart
+	// Count practitioners whose weekly or special hours cover this slot
+	branches, err := s.BookingRepository.FindPractitionerBranchesByBranch(ctx, branchID)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, pb := range branches {
+		if !pb.IsActive {
+			continue
+		}
+		specials, err := s.BookingRepository.FindPractitionerSpecialHoursByBranch(ctx, branchID)
+		if err != nil {
+			return 0, err
+		}
+		_ = specials
+		// Reuse the same provider-hour check used for validation
+		if err := s.validateWithinPractitionerHours(ctx, branchID, pb.PractitionerID, startAt, endAt); err == nil {
+			count++
+		}
+	}
+	// Also count globally if no branch affiliations
+	if count == 0 && len(branches) == 0 {
+		return 1, nil
+	}
+	if count == 0 {
+		return 0, nil
+	}
+	return count, nil
+}
+
+func (s *BookingService) checkUpcomingOverflow(upcoming []*db.BunAppointment, slotMode string, slotCapacity int) error {
+	if len(upcoming) == 0 {
+		return nil
+	}
+	type key struct {
+		start int64
+		end   int64
+		room  string
+	}
+	counts := map[key]int{}
+	for _, a := range upcoming {
+		k := key{start: a.StartAt.Unix(), end: a.EndAt.Unix()}
+		if slotMode == "room" && a.RoomID != nil {
+			k.room = *a.RoomID
+		}
+		counts[k]++
+	}
+	for _, c := range counts {
+		if slotMode == "room" {
+			// For room mode we would need per-room caps; conservatively check manual cap if no room cap lookup — skip strict check here
+			if c > slotCapacity {
+				return fmt.Errorf("cannot update slot settings: a future time slot already has %d bookings which exceeds the new capacity", c)
+			}
+		} else if c > slotCapacity {
+			return fmt.Errorf("cannot update slot settings: a future time slot already has %d bookings which exceeds the new capacity of %d — reschedule first", c, slotCapacity)
+		}
+	}
+	return nil
+}
+
+func positiveIntPtr(v *int) *int {
+	if v == nil || *v <= 0 {
+		return nil
+	}
+	return v
+}
+
+// dayManualCapacity returns the slot capacity configured on the branch hours
+// for the weekday of startAt (branch-local), or fallback when none is set.
+func (s *BookingService) dayManualCapacity(ctx context.Context, branchID string, startAt time.Time, fallback int) int {
+	hours, err := s.BookingRepository.FindBranchHoursByBranch(ctx, branchID)
+	if err != nil {
+		return fallback
+	}
+	weekday := (int(startAt.In(s.branchLocation(ctx, branchID)).Weekday()) + 6) % 7 // Monday=0
+	for _, h := range hours {
+		if !h.IsActive || h.SlotCapacity == nil {
+			continue
+		}
+		for _, d := range DaysFromRRule(h.RecurrenceRule) {
+			if d == weekday {
+				return *h.SlotCapacity
+			}
+		}
+	}
+	return fallback
 }

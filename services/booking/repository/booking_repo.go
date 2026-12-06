@@ -847,6 +847,119 @@ func (r *BookingRepository) FindAppointmentsByFilter(ctx context.Context, branch
 	return list, nil
 }
 
+// Branch slot settings + rooms
+
+func (r *BookingRepository) GetBranchSlotSettings(ctx context.Context, branchID string) (*db.BunBranchSlotSettings, error) {
+	var m db.BunBranchSlotSettings
+	err := r.tenantdb.NewSelect(ctx, &m).Where("branch_id = ?", branchID).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
+func (r *BookingRepository) UpsertBranchSlotSettings(ctx context.Context, m *db.BunBranchSlotSettings) error {
+	_, err := r.tenantdb.NewInsert(m).
+		On("CONFLICT (branch_id) DO UPDATE").
+		Set("slot_mode = EXCLUDED.slot_mode").
+		Set("slot_capacity = EXCLUDED.slot_capacity").
+		Set("updated_at = NOW()").
+		Exec(ctx)
+	return err
+}
+
+func (r *BookingRepository) ListRoomsByBranch(ctx context.Context, branchID string) ([]*db.BunBranchRoom, error) {
+	var list []*db.BunBranchRoom
+	err := r.tenantdb.NewSelect(ctx, &list).Where("branch_id = ? AND is_active = true", branchID).Order("name ASC").Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (r *BookingRepository) GetRoomByID(ctx context.Context, id string) (*db.BunBranchRoom, error) {
+	var m db.BunBranchRoom
+	err := r.tenantdb.NewSelect(ctx, &m).Where("id = ?", id).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
+func (r *BookingRepository) CreateRoom(ctx context.Context, m *db.BunBranchRoom, appointmentTypeIDs []string) error {
+	if _, err := r.tenantdb.NewInsert(m).Exec(ctx); err != nil {
+		return err
+	}
+	for _, atID := range appointmentTypeIDs {
+		if _, err := r.tenantdb.Raw().NewRaw("INSERT INTO booking_room_appointment_types (room_id, appointment_type_id) VALUES (?, ?) ON CONFLICT DO NOTHING", m.ID, atID).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *BookingRepository) UpdateRoom(ctx context.Context, m *db.BunBranchRoom, appointmentTypeIDs []string) error {
+	if _, err := r.tenantdb.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx); err != nil {
+		return err
+	}
+	if _, err := r.tenantdb.Raw().NewRaw("DELETE FROM booking_room_appointment_types WHERE room_id = ?", m.ID).Exec(ctx); err != nil {
+		return err
+	}
+	for _, atID := range appointmentTypeIDs {
+		if _, err := r.tenantdb.Raw().NewRaw("INSERT INTO booking_room_appointment_types (room_id, appointment_type_id) VALUES (?, ?) ON CONFLICT DO NOTHING", m.ID, atID).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *BookingRepository) DeleteRoom(ctx context.Context, id string) error {
+	_, err := r.tenantdb.NewDelete(ctx, (*db.BunBranchRoom)(nil)).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
+func (r *BookingRepository) GetRoomAppointmentTypeIDs(ctx context.Context, roomID string) ([]string, error) {
+	var rows []struct {
+		AppointmentTypeID string `bun:"appointment_type_id"`
+	}
+	err := r.tenantdb.Raw().NewRaw("SELECT appointment_type_id FROM booking_room_appointment_types WHERE room_id = ?", roomID).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.AppointmentTypeID)
+	}
+	return ids, nil
+}
+
+func (r *BookingRepository) ListUpcomingAppointmentsByBranch(ctx context.Context, branchID string) ([]*db.BunAppointment, error) {
+	var list []*db.BunAppointment
+	err := r.tenantdb.NewSelect(ctx, &list).Where("branch_id = ? AND start_at > NOW() AND status NOT IN ('CANCELLED','RESCHEDULED')", branchID).Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (r *BookingRepository) CountOverlappingAppointments(ctx context.Context, branchID string, roomID *string, startAt, endAt time.Time, excludeID *string) (int, error) {
+	q := r.tenantdb.NewSelect(ctx, (*db.BunAppointment)(nil)).
+		Where("branch_id = ? AND status NOT IN ('CANCELLED','RESCHEDULED') AND NOT (end_at <= ? OR start_at >= ?)", branchID, startAt, endAt)
+	if roomID != nil && *roomID != "" {
+		q = q.Where("room_id = ?", *roomID)
+	}
+	if excludeID != nil && *excludeID != "" {
+		q = q.Where("id <> ?", *excludeID)
+	}
+	return q.Count(ctx)
+}
+
 // Schedule Exceptions missing methods
 
 func (r *BookingRepository) FindScheduleExceptionsByBranch(ctx context.Context, branchID string) ([]*db.BunScheduleException, error) {

@@ -62,6 +62,10 @@ models:
     model: github.com/clinicmanager/services/booking/db.BunAppointment
   AppointmentGoal:
     model: github.com/clinicmanager/services/booking/db.BunAppointmentGoal
+  BranchSlotSettings:
+    model: github.com/clinicmanager/services/booking/db.BunBranchSlotSettings
+  BranchRoom:
+    model: github.com/clinicmanager/services/booking/db.BunBranchRoom
   SoapNote:
     model: github.com/clinicmanager/services/booking/db.BunSoapNote
   Notification:
