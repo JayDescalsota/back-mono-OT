@@ -35,6 +35,7 @@ type PaymentRepository interface {
 	FindBillByID(ctx context.Context, id string) (*db.BunPaymentBill, error)
 	ListBillsByPatient(ctx context.Context, tenantID, branchID, patientID string, limit int) ([]*db.BunPaymentBill, error)
 	ListBillsByBranch(ctx context.Context, tenantID, branchID, status string, limit int) ([]*db.BunPaymentBill, error)
+	AppointmentServiceDates(ctx context.Context, tenantID, branchID string, ids []string) (map[string]time.Time, error)
 	PatientNames(ctx context.Context, ids []string) (map[string]string, error)
 	BillingSummary(ctx context.Context, tenantID, branchID string) (*db.BillingSummary, error)
 	MarkBillPaid(ctx context.Context, id string, paidCents int, method string) (*db.BunPaymentBill, error)
@@ -234,7 +235,7 @@ func (r *paymentRepository) ListLedger(ctx context.Context, walletID string, lim
 	var out []*db.BunPaymentLedger
 	q := r.tenantdb.NewSelect(ctx, &out).
 		Where("wallet_id = ?", walletID).
-		Order("created_at DESC")
+		Order("b.created_at DESC")
 	if limit > 0 {
 		q = q.Limit(limit)
 	}
@@ -279,7 +280,7 @@ func (r *paymentRepository) ListBillsByPatient(ctx context.Context, tenantID, br
 	var out []*db.BunPaymentBill
 	q := r.tenantdb.NewSelect(ctx, &out).
 		Where("tenant_id = ? AND branch_id = ? AND patient_id = ?", tenantID, branchID, patientID).
-		Order("created_at DESC")
+		Order("b.created_at DESC")
 	if limit > 0 {
 		q = q.Limit(limit)
 	}
@@ -302,6 +303,30 @@ func (r *paymentRepository) ListBillsByBranch(ctx context.Context, tenantID, bra
 	}
 	if err := q.Scan(ctx); err != nil {
 		return nil, err
+	}
+	return out, nil
+}
+
+func (r *paymentRepository) AppointmentServiceDates(ctx context.Context, tenantID, branchID string, ids []string) (map[string]time.Time, error) {
+	out := make(map[string]time.Time)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		ID      string    `bun:"id"`
+		StartAt time.Time `bun:"start_at"`
+	}
+	err := r.tenantdb.NewSelect(ctx, &rows).
+		TableExpr("booking_appointments").
+		ColumnExpr("id, start_at").
+		Where("tenant_id = ? AND branch_id = ?", tenantID, branchID).
+		Where("id IN (?)", bun.In(ids)).
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row.StartAt
 	}
 	return out, nil
 }

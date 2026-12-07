@@ -2077,6 +2077,11 @@ func (r *queryResolver) NotificationSubscriptions(ctx context.Context) ([]*model
 	return toNotificationTopics(topics), nil
 }
 
+// DashboardSummary is the resolver for the dashboardSummary field.
+func (r *queryResolver) DashboardSummary(ctx context.Context) (*model.DashboardSummary, error) {
+	return r.buildDashboardSummary(ctx)
+}
+
 // BranchID is the resolver for the branch_id field.
 func (r *scheduleExceptionResolver) BranchID(ctx context.Context, obj *db.BunScheduleException) (string, error) {
 	return "", nil

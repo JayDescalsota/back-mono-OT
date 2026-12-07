@@ -27,5 +27,9 @@ func toBillModel(b *paymentdb.BunPaymentBill) *model.PaymentBill {
 		paid := b.PaidAt.Format(time.RFC3339)
 		out.PaidAt = &paid
 	}
+	if b.ServiceDate != nil {
+		service := b.ServiceDate.Format(time.RFC3339)
+		out.ServiceDate = &service
+	}
 	return out
 }

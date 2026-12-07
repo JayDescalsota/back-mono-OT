@@ -252,6 +252,22 @@ type ComplexityRoot struct {
 		OpenTime  func(childComplexity int) int
 	}
 
+	DashboardDayCount struct {
+		Count func(childComplexity int) int
+		Date  func(childComplexity int) int
+	}
+
+	DashboardSummary struct {
+		ActivePatients      func(childComplexity int) int
+		AppointmentsToday   func(childComplexity int) int
+		RecentActivity      func(childComplexity int) int
+		Timezone            func(childComplexity int) int
+		TodayAppointments   func(childComplexity int) int
+		TotalPatients       func(childComplexity int) int
+		UnreadNotifications func(childComplexity int) int
+		WeeklyAppointments  func(childComplexity int) int
+	}
+
 	FormSubmission struct {
 		ContextID         func(childComplexity int) int
 		ContextType       func(childComplexity int) int
@@ -548,6 +564,7 @@ type ComplexityRoot struct {
 		PatientID     func(childComplexity int) int
 		PatientName   func(childComplexity int) int
 		PaymentMethod func(childComplexity int) int
+		ServiceDate   func(childComplexity int) int
 		Status        func(childComplexity int) int
 	}
 
@@ -652,6 +669,7 @@ type ComplexityRoot struct {
 		BranchSpecialHours               func(childComplexity int, branchID *string) int
 		BranchesByTenant                 func(childComplexity int, tenantID string) int
 		ClinicServiceCatalog             func(childComplexity int) int
+		DashboardSummary                 func(childComplexity int) int
 		FormTemplate                     func(childComplexity int, id string) int
 		FormTemplates                    func(childComplexity int) int
 		Guardian                         func(childComplexity int, id string) int
@@ -1167,6 +1185,7 @@ type QueryResolver interface {
 	NotificationUnreadCount(ctx context.Context) (int, error)
 	NotificationTopics(ctx context.Context) ([]*model.NotificationTopic, error)
 	NotificationSubscriptions(ctx context.Context) ([]*model.NotificationTopic, error)
+	DashboardSummary(ctx context.Context) (*model.DashboardSummary, error)
 }
 type ScheduleExceptionResolver interface {
 	BranchID(ctx context.Context, obj *db.BunScheduleException) (string, error)
@@ -2082,6 +2101,68 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchSpecialHours.OpenTime(childComplexity), true
+
+	case "DashboardDayCount.count":
+		if e.ComplexityRoot.DashboardDayCount.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardDayCount.Count(childComplexity), true
+	case "DashboardDayCount.date":
+		if e.ComplexityRoot.DashboardDayCount.Date == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardDayCount.Date(childComplexity), true
+
+	case "DashboardSummary.activePatients":
+		if e.ComplexityRoot.DashboardSummary.ActivePatients == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardSummary.ActivePatients(childComplexity), true
+	case "DashboardSummary.appointmentsToday":
+		if e.ComplexityRoot.DashboardSummary.AppointmentsToday == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardSummary.AppointmentsToday(childComplexity), true
+	case "DashboardSummary.recentActivity":
+		if e.ComplexityRoot.DashboardSummary.RecentActivity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardSummary.RecentActivity(childComplexity), true
+	case "DashboardSummary.timezone":
+		if e.ComplexityRoot.DashboardSummary.Timezone == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardSummary.Timezone(childComplexity), true
+	case "DashboardSummary.todayAppointments":
+		if e.ComplexityRoot.DashboardSummary.TodayAppointments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardSummary.TodayAppointments(childComplexity), true
+	case "DashboardSummary.totalPatients":
+		if e.ComplexityRoot.DashboardSummary.TotalPatients == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardSummary.TotalPatients(childComplexity), true
+	case "DashboardSummary.unreadNotifications":
+		if e.ComplexityRoot.DashboardSummary.UnreadNotifications == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardSummary.UnreadNotifications(childComplexity), true
+	case "DashboardSummary.weeklyAppointments":
+		if e.ComplexityRoot.DashboardSummary.WeeklyAppointments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DashboardSummary.WeeklyAppointments(childComplexity), true
 
 	case "FormSubmission.contextId":
 		if e.ComplexityRoot.FormSubmission.ContextID == nil {
@@ -4104,6 +4185,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PaymentBill.PaymentMethod(childComplexity), true
+	case "PaymentBill.serviceDate":
+		if e.ComplexityRoot.PaymentBill.ServiceDate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PaymentBill.ServiceDate(childComplexity), true
 	case "PaymentBill.status":
 		if e.ComplexityRoot.PaymentBill.Status == nil {
 			break
@@ -4689,6 +4776,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ClinicServiceCatalog(childComplexity), true
+	case "Query.dashboardSummary":
+		if e.ComplexityRoot.Query.DashboardSummary == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.DashboardSummary(childComplexity), true
 	case "Query.formTemplate":
 		if e.ComplexityRoot.Query.FormTemplate == nil {
 			break
@@ -6587,6 +6680,7 @@ type PaymentBill {
   paymentMethod: String!
   createdAt: DateTime!
   paidAt: DateTime
+  serviceDate: DateTime
 }
 
 type BillingSummary {
@@ -6603,6 +6697,24 @@ type TopUpResult {
   checkoutUrl: String!
   amountCents: Int!
   status: String!
+}
+
+# Everything the clinic dashboard shows for the active branch. One query keeps
+# the overview consistent and lets the server do branch-timezone day grouping.
+type DashboardSummary {
+  timezone: String!
+  totalPatients: Int!
+  activePatients: Int!
+  appointmentsToday: Int!
+  unreadNotifications: Int!
+  weeklyAppointments: [DashboardDayCount!]!
+  todayAppointments: [Appointment!]!
+  recentActivity: [Notification!]!
+}
+
+type DashboardDayCount {
+  date: String!
+  count: Int!
 }
 
 type BranchService {
@@ -7161,6 +7273,7 @@ type Query {
   notificationUnreadCount: Int!
   notificationTopics: [NotificationTopic!]!
   notificationSubscriptions: [NotificationTopic!]!
+  dashboardSummary: DashboardSummary!
 }
 
 type Mutation {
@@ -7670,6 +7783,38 @@ func (ec *executionContext) childFields_BranchSpecialHours(ctx context.Context, 
 	return nil, fmt.Errorf("no field named %q was found under type BranchSpecialHours", field.Name)
 }
 
+func (ec *executionContext) childFields_DashboardDayCount(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "date":
+		return ec.fieldContext_DashboardDayCount_date(ctx, field)
+	case "count":
+		return ec.fieldContext_DashboardDayCount_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DashboardDayCount", field.Name)
+}
+
+func (ec *executionContext) childFields_DashboardSummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "timezone":
+		return ec.fieldContext_DashboardSummary_timezone(ctx, field)
+	case "totalPatients":
+		return ec.fieldContext_DashboardSummary_totalPatients(ctx, field)
+	case "activePatients":
+		return ec.fieldContext_DashboardSummary_activePatients(ctx, field)
+	case "appointmentsToday":
+		return ec.fieldContext_DashboardSummary_appointmentsToday(ctx, field)
+	case "unreadNotifications":
+		return ec.fieldContext_DashboardSummary_unreadNotifications(ctx, field)
+	case "weeklyAppointments":
+		return ec.fieldContext_DashboardSummary_weeklyAppointments(ctx, field)
+	case "todayAppointments":
+		return ec.fieldContext_DashboardSummary_todayAppointments(ctx, field)
+	case "recentActivity":
+		return ec.fieldContext_DashboardSummary_recentActivity(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DashboardSummary", field.Name)
+}
+
 func (ec *executionContext) childFields_FormSubmission(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -8040,6 +8185,8 @@ func (ec *executionContext) childFields_PaymentBill(ctx context.Context, field g
 		return ec.fieldContext_PaymentBill_createdAt(ctx, field)
 	case "paidAt":
 		return ec.fieldContext_PaymentBill_paidAt(ctx, field)
+	case "serviceDate":
+		return ec.fieldContext_PaymentBill_serviceDate(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PaymentBill", field.Name)
 }
@@ -14966,6 +15113,263 @@ func (ec *executionContext) _BranchSpecialHours_is_active(ctx context.Context, f
 }
 func (ec *executionContext) fieldContext_BranchSpecialHours_is_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BranchSpecialHours", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _DashboardDayCount_date(ctx context.Context, field graphql.CollectedField, obj *model.DashboardDayCount) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardDayCount_date(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Date, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardDayCount_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DashboardDayCount", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _DashboardDayCount_count(ctx context.Context, field graphql.CollectedField, obj *model.DashboardDayCount) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardDayCount_count(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardDayCount_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DashboardDayCount", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _DashboardSummary_timezone(ctx context.Context, field graphql.CollectedField, obj *model.DashboardSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardSummary_timezone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Timezone, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardSummary_timezone(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DashboardSummary", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _DashboardSummary_totalPatients(ctx context.Context, field graphql.CollectedField, obj *model.DashboardSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardSummary_totalPatients(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalPatients, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardSummary_totalPatients(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DashboardSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _DashboardSummary_activePatients(ctx context.Context, field graphql.CollectedField, obj *model.DashboardSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardSummary_activePatients(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ActivePatients, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardSummary_activePatients(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DashboardSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _DashboardSummary_appointmentsToday(ctx context.Context, field graphql.CollectedField, obj *model.DashboardSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardSummary_appointmentsToday(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AppointmentsToday, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardSummary_appointmentsToday(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DashboardSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _DashboardSummary_unreadNotifications(ctx context.Context, field graphql.CollectedField, obj *model.DashboardSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardSummary_unreadNotifications(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UnreadNotifications, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardSummary_unreadNotifications(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DashboardSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _DashboardSummary_weeklyAppointments(ctx context.Context, field graphql.CollectedField, obj *model.DashboardSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardSummary_weeklyAppointments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WeeklyAppointments, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.DashboardDayCount) graphql.Marshaler {
+			return ec.marshalNDashboardDayCount2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐDashboardDayCountᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardSummary_weeklyAppointments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DashboardSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DashboardDayCount(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DashboardSummary_todayAppointments(ctx context.Context, field graphql.CollectedField, obj *model.DashboardSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardSummary_todayAppointments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TodayAppointments, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db.BunAppointment) graphql.Marshaler {
+			return ec.marshalNAppointment2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunAppointmentᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardSummary_todayAppointments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DashboardSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Appointment(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DashboardSummary_recentActivity(ctx context.Context, field graphql.CollectedField, obj *model.DashboardSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DashboardSummary_recentActivity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RecentActivity, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db4.BunNotification) graphql.Marshaler {
+			return ec.marshalNNotification2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋnotificationᚋdbᚐBunNotificationᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DashboardSummary_recentActivity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DashboardSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Notification(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _FormSubmission_id(ctx context.Context, field graphql.CollectedField, obj *model1.FormSubmission) (ret graphql.Marshaler) {
@@ -22952,6 +23356,29 @@ func (ec *executionContext) fieldContext_PaymentBill_paidAt(_ context.Context, f
 	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type DateTime does not have child fields"))
 }
 
+func (ec *executionContext) _PaymentBill_serviceDate(ctx context.Context, field graphql.CollectedField, obj *model.PaymentBill) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PaymentBill_serviceDate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ServiceDate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalODateTime2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PaymentBill_serviceDate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PaymentBill", field, false, false, errors.New("field of type DateTime does not have child fields"))
+}
+
 func (ec *executionContext) _PaymentLedgerEntry_id(ctx context.Context, field graphql.CollectedField, obj *model.PaymentLedgerEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -27347,6 +27774,38 @@ func (ec *executionContext) fieldContext_Query_notificationSubscriptions(_ conte
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_NotificationTopic(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_dashboardSummary(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_dashboardSummary(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().DashboardSummary(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.DashboardSummary) graphql.Marshaler {
+			return ec.marshalNDashboardSummary2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐDashboardSummary(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_dashboardSummary(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DashboardSummary(ctx, field)
 		},
 	}
 	return fc, nil
@@ -36557,6 +37016,122 @@ func (ec *executionContext) _BranchSpecialHours(ctx context.Context, sel ast.Sel
 	return out
 }
 
+var dashboardDayCountImplementors = []string{"DashboardDayCount"}
+
+func (ec *executionContext) _DashboardDayCount(ctx context.Context, sel ast.SelectionSet, obj *model.DashboardDayCount) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, dashboardDayCountImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DashboardDayCount")
+		case "date":
+			out.Values[i] = ec._DashboardDayCount_date(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "count":
+			out.Values[i] = ec._DashboardDayCount_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var dashboardSummaryImplementors = []string{"DashboardSummary"}
+
+func (ec *executionContext) _DashboardSummary(ctx context.Context, sel ast.SelectionSet, obj *model.DashboardSummary) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, dashboardSummaryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DashboardSummary")
+		case "timezone":
+			out.Values[i] = ec._DashboardSummary_timezone(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalPatients":
+			out.Values[i] = ec._DashboardSummary_totalPatients(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "activePatients":
+			out.Values[i] = ec._DashboardSummary_activePatients(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "appointmentsToday":
+			out.Values[i] = ec._DashboardSummary_appointmentsToday(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unreadNotifications":
+			out.Values[i] = ec._DashboardSummary_unreadNotifications(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "weeklyAppointments":
+			out.Values[i] = ec._DashboardSummary_weeklyAppointments(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "todayAppointments":
+			out.Values[i] = ec._DashboardSummary_todayAppointments(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "recentActivity":
+			out.Values[i] = ec._DashboardSummary_recentActivity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var formSubmissionImplementors = []string{"FormSubmission"}
 
 func (ec *executionContext) _FormSubmission(ctx context.Context, sel ast.SelectionSet, obj *model1.FormSubmission) graphql.Marshaler {
@@ -39139,6 +39714,11 @@ func (ec *executionContext) _PaymentBill(ctx context.Context, sel ast.SelectionS
 			}
 		case "paidAt":
 			out.Values[i] = ec._PaymentBill_paidAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "serviceDate":
+			out.Values[i] = ec._PaymentBill_serviceDate(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -41848,6 +42428,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "dashboardSummary":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_dashboardSummary(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Query___type(ctx, field)
@@ -44346,6 +44948,46 @@ func (ec *executionContext) unmarshalNCreateTherapyDisciplineInput2githubᚗcom�
 func (ec *executionContext) unmarshalNCreateUserInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐCreateUserInput(ctx context.Context, v any) (model.CreateUserInput, error) {
 	res, err := ec.unmarshalInputCreateUserInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDashboardDayCount2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐDashboardDayCountᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DashboardDayCount) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDashboardDayCount2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐDashboardDayCount(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDashboardDayCount2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐDashboardDayCount(ctx context.Context, sel ast.SelectionSet, v *model.DashboardDayCount) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DashboardDayCount(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDashboardSummary2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐDashboardSummary(ctx context.Context, sel ast.SelectionSet, v model.DashboardSummary) graphql.Marshaler {
+	return ec._DashboardSummary(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDashboardSummary2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐDashboardSummary(ctx context.Context, sel ast.SelectionSet, v *model.DashboardSummary) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DashboardSummary(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNDateTime2string(ctx context.Context, v any) (string, error) {

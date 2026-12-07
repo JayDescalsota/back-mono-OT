@@ -3,7 +3,9 @@
 package model
 
 import (
-	"github.com/clinicmanager/services/tenant/db"
+	"github.com/clinicmanager/services/booking/db"
+	db1 "github.com/clinicmanager/services/notification/db"
+	db2 "github.com/clinicmanager/services/tenant/db"
 )
 
 type AcceptInvitePayload struct {
@@ -180,6 +182,22 @@ type CreateUserInput struct {
 	Profile  *UserProfileInput `json:"profile,omitempty"`
 }
 
+type DashboardDayCount struct {
+	Date  string `json:"date"`
+	Count int    `json:"count"`
+}
+
+type DashboardSummary struct {
+	Timezone            string                 `json:"timezone"`
+	TotalPatients       int                    `json:"totalPatients"`
+	ActivePatients      int                    `json:"activePatients"`
+	AppointmentsToday   int                    `json:"appointmentsToday"`
+	UnreadNotifications int                    `json:"unreadNotifications"`
+	WeeklyAppointments  []*DashboardDayCount   `json:"weeklyAppointments"`
+	TodayAppointments   []*db.BunAppointment   `json:"todayAppointments"`
+	RecentActivity      []*db1.BunNotification `json:"recentActivity"`
+}
+
 type FormTemplateInput struct {
 	Title             string  `json:"title"`
 	Type              string  `json:"type"`
@@ -343,6 +361,7 @@ type PaymentBill struct {
 	PaymentMethod string  `json:"paymentMethod"`
 	CreatedAt     string  `json:"createdAt"`
 	PaidAt        *string `json:"paidAt,omitempty"`
+	ServiceDate   *string `json:"serviceDate,omitempty"`
 }
 
 type PaymentLedgerEntry struct {
@@ -474,28 +493,28 @@ type SubmitFormTemplateInput struct {
 }
 
 type TenantInvite struct {
-	ID         string            `json:"id"`
-	Email      string            `json:"email"`
-	Branch     *db.BunBranch     `json:"branch"`
-	Role       *db.BunTenantRole `json:"role"`
-	Status     string            `json:"status"`
-	InvitedAt  string            `json:"invitedAt"`
-	AcceptedAt *string           `json:"acceptedAt,omitempty"`
-	ExpiresAt  string            `json:"expiresAt"`
+	ID         string             `json:"id"`
+	Email      string             `json:"email"`
+	Branch     *db2.BunBranch     `json:"branch"`
+	Role       *db2.BunTenantRole `json:"role"`
+	Status     string             `json:"status"`
+	InvitedAt  string             `json:"invitedAt"`
+	AcceptedAt *string            `json:"acceptedAt,omitempty"`
+	ExpiresAt  string             `json:"expiresAt"`
 }
 
 type TenantUserAssignment struct {
-	ID            string            `json:"id"`
-	UserID        string            `json:"userId"`
-	Branch        *db.BunBranch     `json:"branch"`
-	Tenant        *db.BunTenant     `json:"tenant"`
-	Role          *db.BunTenantRole `json:"role"`
-	AssignedBy    *string           `json:"assignedBy,omitempty"`
-	AssignedAt    string            `json:"assignedAt"`
-	UpdatedAt     *string           `json:"updatedAt,omitempty"`
-	UpdatedBy     *string           `json:"updatedBy,omitempty"`
-	UpdatedAction *string           `json:"updatedAction,omitempty"`
-	IsActive      bool              `json:"isActive"`
+	ID            string             `json:"id"`
+	UserID        string             `json:"userId"`
+	Branch        *db2.BunBranch     `json:"branch"`
+	Tenant        *db2.BunTenant     `json:"tenant"`
+	Role          *db2.BunTenantRole `json:"role"`
+	AssignedBy    *string            `json:"assignedBy,omitempty"`
+	AssignedAt    string             `json:"assignedAt"`
+	UpdatedAt     *string            `json:"updatedAt,omitempty"`
+	UpdatedBy     *string            `json:"updatedBy,omitempty"`
+	UpdatedAction *string            `json:"updatedAction,omitempty"`
+	IsActive      bool               `json:"isActive"`
 }
 
 type ThreadInput struct {
@@ -561,23 +580,23 @@ type User struct {
 }
 
 type UserProfile struct {
-	UserID                   string         `json:"userId"`
-	FirstName                string         `json:"firstName"`
-	LastName                 *string        `json:"lastName,omitempty"`
-	MiddleName               *string        `json:"middleName,omitempty"`
-	Suffix                   *string        `json:"suffix,omitempty"`
-	Title                    *string        `json:"title,omitempty"`
-	Phone                    *string        `json:"phone,omitempty"`
-	Mobile                   *string        `json:"mobile,omitempty"`
-	DateOfBirth              *string        `json:"dateOfBirth,omitempty"`
-	Gender                   *string        `json:"gender,omitempty"`
-	Address                  *db.BunAddress `json:"address,omitempty"`
-	Timezone                 *string        `json:"timezone,omitempty"`
-	PreferredLanguage        *string        `json:"preferredLanguage,omitempty"`
-	EmergencyContactName     *string        `json:"emergencyContactName,omitempty"`
-	EmergencyContactPhone    *string        `json:"emergencyContactPhone,omitempty"`
-	EmergencyContactRelation *string        `json:"emergencyContactRelation,omitempty"`
-	Notes                    *string        `json:"notes,omitempty"`
+	UserID                   string          `json:"userId"`
+	FirstName                string          `json:"firstName"`
+	LastName                 *string         `json:"lastName,omitempty"`
+	MiddleName               *string         `json:"middleName,omitempty"`
+	Suffix                   *string         `json:"suffix,omitempty"`
+	Title                    *string         `json:"title,omitempty"`
+	Phone                    *string         `json:"phone,omitempty"`
+	Mobile                   *string         `json:"mobile,omitempty"`
+	DateOfBirth              *string         `json:"dateOfBirth,omitempty"`
+	Gender                   *string         `json:"gender,omitempty"`
+	Address                  *db2.BunAddress `json:"address,omitempty"`
+	Timezone                 *string         `json:"timezone,omitempty"`
+	PreferredLanguage        *string         `json:"preferredLanguage,omitempty"`
+	EmergencyContactName     *string         `json:"emergencyContactName,omitempty"`
+	EmergencyContactPhone    *string         `json:"emergencyContactPhone,omitempty"`
+	EmergencyContactRelation *string         `json:"emergencyContactRelation,omitempty"`
+	Notes                    *string         `json:"notes,omitempty"`
 }
 
 type UserProfileInput struct {

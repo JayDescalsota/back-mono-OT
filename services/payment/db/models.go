@@ -81,8 +81,9 @@ type BunPaymentBill struct {
 	// PaymentMethod is credit or cash once settled, empty while unpaid.
 	PaymentMethod string `bun:"payment_method,notnull,default:''" json:"paymentMethod"`
 
-	CreatedAt time.Time  `bun:"created_at" json:"-"`
-	PaidAt    *time.Time `bun:"paid_at" json:"-"`
+	CreatedAt   time.Time  `bun:"created_at" json:"-"`
+	PaidAt      *time.Time `bun:"paid_at" json:"-"`
+	ServiceDate *time.Time `bun:"-" json:"serviceDate,omitempty"`
 }
 
 func (BunPaymentBill) IsEntity() {}

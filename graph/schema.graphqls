@@ -530,6 +530,7 @@ type PaymentBill {
   paymentMethod: String!
   createdAt: DateTime!
   paidAt: DateTime
+  serviceDate: DateTime
 }
 
 type BillingSummary {
@@ -546,6 +547,24 @@ type TopUpResult {
   checkoutUrl: String!
   amountCents: Int!
   status: String!
+}
+
+# Everything the clinic dashboard shows for the active branch. One query keeps
+# the overview consistent and lets the server do branch-timezone day grouping.
+type DashboardSummary {
+  timezone: String!
+  totalPatients: Int!
+  activePatients: Int!
+  appointmentsToday: Int!
+  unreadNotifications: Int!
+  weeklyAppointments: [DashboardDayCount!]!
+  todayAppointments: [Appointment!]!
+  recentActivity: [Notification!]!
+}
+
+type DashboardDayCount {
+  date: String!
+  count: Int!
 }
 
 type BranchService {
@@ -1104,6 +1123,7 @@ type Query {
   notificationUnreadCount: Int!
   notificationTopics: [NotificationTopic!]!
   notificationSubscriptions: [NotificationTopic!]!
+  dashboardSummary: DashboardSummary!
 }
 
 type Mutation {

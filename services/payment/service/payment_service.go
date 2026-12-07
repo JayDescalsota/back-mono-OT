@@ -629,8 +629,23 @@ func (s *PaymentService) ListBranchBills(ctx context.Context, tenantID, branchID
 	if err != nil {
 		return nil, err
 	}
+	appointmentIDs := make([]string, 0, len(bills))
+	for _, b := range bills {
+		if b.AppointmentID != nil && *b.AppointmentID != "" {
+			appointmentIDs = append(appointmentIDs, *b.AppointmentID)
+		}
+	}
+	serviceDates, err := s.Repo.AppointmentServiceDates(ctx, tenantID, branchID, appointmentIDs)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*db.BillWithPatient, 0, len(bills))
 	for _, b := range bills {
+		if b.AppointmentID != nil {
+			if serviceDate, ok := serviceDates[*b.AppointmentID]; ok {
+				b.ServiceDate = &serviceDate
+			}
+		}
 		out = append(out, &db.BillWithPatient{BunPaymentBill: *b, PatientName: names[b.PatientID]})
 	}
 	return out, nil

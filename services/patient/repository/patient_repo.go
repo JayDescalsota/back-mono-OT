@@ -236,6 +236,20 @@ func (r *PatientRepository) ListPatients(ctx context.Context, filter *model.Pati
 	return patients, nil
 }
 
+// CountPatients returns the branch's patient totals for dashboard KPIs. The
+// scoped DB adds tenant and branch filters, so no explicit WHERE is needed.
+func (r *PatientRepository) CountPatients(ctx context.Context) (total int, active int, err error) {
+	total, err = r.db.NewSelect(ctx, (*db.BunPatients)(nil)).Count(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	active, err = r.db.NewSelect(ctx, (*db.BunPatients)(nil)).Where("is_active = true").Count(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	return total, active, nil
+}
+
 func (r *PatientRepository) SearchPatientsForMessaging(ctx context.Context, queryStr string, limit int) ([]*db.BunPatients, error) {
 	var patients []*db.BunPatients
 	searchQuery := "%" + strings.ToLower(queryStr) + "%"

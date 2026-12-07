@@ -317,6 +317,10 @@ func (s *PatientService) ListPatients(ctx context.Context, filter *model.Patient
 	return s.PatientRepository.ListPatients(ctx, filter)
 }
 
+func (s *PatientService) CountPatients(ctx context.Context) (total int, active int, err error) {
+	return s.PatientRepository.CountPatients(ctx)
+}
+
 func (s *PatientService) SearchPatientsForMessaging(ctx context.Context, query string, limit int) ([]*db.BunPatients, error) {
 	return s.PatientRepository.SearchPatientsForMessaging(ctx, query, limit)
 }
