@@ -222,6 +222,7 @@ input BranchInput {
   isActive: Boolean!
   measurementSystem: String
   currency: String
+  address: AddressInput
 }
 
 # ---------- Patient domain ----------

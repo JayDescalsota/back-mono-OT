@@ -393,22 +393,7 @@ func (r *mutationResolver) UpsertProfile(ctx context.Context, input model.UserPr
 // CreateTenantAddress is the resolver for the createTenantAddress field.
 func (r *mutationResolver) CreateTenantAddress(ctx context.Context, input model.AddressInput) (*db2.BunAddress, error) {
 	ct := sharedctx.FromContext(ctx)
-	baranggay := ""
-	if input.Baranggay != nil {
-		baranggay = *input.Baranggay
-	}
-	country := "Philippines"
-	if input.Country != nil {
-		country = *input.Country
-	}
-	addr := &db2.BunAddress{
-		Address:   input.Address,
-		Baranggay: baranggay,
-		City:      input.City,
-		State:     input.State,
-		ZipCode:   input.ZipCode,
-		Country:   country,
-	}
+	addr := tenantAddressFromInput(input)
 	if ct.UserID != "" {
 		addr.CreatedBy = &ct.UserID
 		addr.UpdatedBy = &ct.UserID
@@ -475,7 +460,12 @@ func (r *mutationResolver) UpdateBranch(ctx context.Context, id string, input mo
 		}
 		branch.Currency = currency
 	}
-	if err := r.TenantService.UpdateBranch(ctx, id, branch); err != nil {
+	if input.Address != nil {
+		err = r.TenantService.UpdateBranchWithAddress(ctx, id, branch, tenantAddressFromInput(*input.Address))
+	} else {
+		err = r.TenantService.UpdateBranch(ctx, id, branch)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return branch, nil

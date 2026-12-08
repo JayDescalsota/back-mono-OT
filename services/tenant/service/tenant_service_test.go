@@ -157,6 +157,9 @@ func (f *fakeRepo) FindBranchByID(ctx context.Context, id string) (*db.BunBranch
 func (f *fakeRepo) UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error {
 	return nil
 }
+func (f *fakeRepo) UpdateBranchWithAddress(ctx context.Context, id string, branch *db.BunBranch, address *db.BunAddress) error {
+	return nil
+}
 func (f *fakeRepo) FindBranchesByTenant(ctx context.Context, tenantID string) ([]*db.BunBranch, error) {
 	return f.branches, nil
 }

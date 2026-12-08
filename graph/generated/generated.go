@@ -6372,6 +6372,7 @@ input BranchInput {
   isActive: Boolean!
   measurementSystem: String
   currency: String
+  address: AddressInput
 }
 
 # ---------- Patient domain ----------
@@ -32227,7 +32228,7 @@ func (ec *executionContext) unmarshalInputBranchInput(ctx context.Context, obj a
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "timezone", "phone", "isActive", "measurementSystem", "currency"}
+	fieldsInOrder := [...]string{"name", "timezone", "phone", "isActive", "measurementSystem", "currency", "address"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -32276,6 +32277,13 @@ func (ec *executionContext) unmarshalInputBranchInput(ctx context.Context, obj a
 				return it, err
 			}
 			it.Currency = data
+		case "address":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("address"))
+			data, err := ec.unmarshalOAddressInput2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐAddressInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Address = data
 		}
 	}
 	return it, nil
@@ -46438,6 +46446,14 @@ func (ec *executionContext) marshalOAddress2ᚖgithubᚗcomᚋclinicmanagerᚋse
 		return graphql.Null
 	}
 	return ec._Address(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOAddressInput2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐAddressInput(ctx context.Context, v any) (*model.AddressInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputAddressInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalOAppointment2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunAppointment(ctx context.Context, sel ast.SelectionSet, v *db.BunAppointment) graphql.Marshaler {

@@ -268,6 +268,14 @@ func (s *TenantService) UpdateBranch(ctx context.Context, id string, branch *db.
 	return err
 }
 
+func (s *TenantService) UpdateBranchWithAddress(ctx context.Context, id string, branch *db.BunBranch, address *db.BunAddress) error {
+	err := s.tenantRepo.UpdateBranchWithAddress(ctx, id, branch, address)
+	if err == nil {
+		s.cacheDel(ctx, cache.Key("tenant", "branch", id))
+	}
+	return err
+}
+
 func (s *TenantService) GetRoleByID(ctx context.Context, id string) (*db.BunTenantRole, error) {
 	ck := cache.Key("tenant", "role", id)
 	var cached db.BunTenantRole

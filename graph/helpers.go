@@ -6,8 +6,28 @@ import (
 	"strings"
 
 	"github.com/clinicmanager/graph/model"
+	tenantdb "github.com/clinicmanager/services/tenant/db"
 	usermodel "github.com/clinicmanager/services/user/graph/model"
 )
+
+func tenantAddressFromInput(input model.AddressInput) *tenantdb.BunAddress {
+	baranggay := ""
+	if input.Baranggay != nil {
+		baranggay = *input.Baranggay
+	}
+	country := "Philippines"
+	if input.Country != nil {
+		country = *input.Country
+	}
+	return &tenantdb.BunAddress{
+		Address:   input.Address,
+		Baranggay: baranggay,
+		City:      input.City,
+		State:     input.State,
+		ZipCode:   input.ZipCode,
+		Country:   country,
+	}
+}
 
 // toSvc converts a monolith graph model input into the sibling service
 // graph model input. Shapes are generated from identical schema fragments,

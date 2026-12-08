@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/clinicmanager/services/tenant/db"
@@ -22,6 +23,7 @@ type TenantRepository interface {
 	FindBranchByID(ctx context.Context, id string) (*db.BunBranch, error)
 	CreateBranch(ctx context.Context, branch *db.BunBranch) error
 	UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error
+	UpdateBranchWithAddress(ctx context.Context, id string, branch *db.BunBranch, address *db.BunAddress) error
 	FindBranchesByTenant(ctx context.Context, tenantID string) ([]*db.BunBranch, error)
 	FindRoleByID(ctx context.Context, id string) (*db.BunTenantRole, error)
 	ListSystemRoles(ctx context.Context) ([]*db.BunTenantRole, error)
@@ -139,6 +141,108 @@ func (r *TenantRepo) FindBranchByID(ctx context.Context, id string) (*db.BunBran
 func (r *TenantRepo) UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error {
 	_, err := r.tenantdb.NewUpdate(ctx, branch).Where("id = ?", id).Exec(ctx)
 	return err
+}
+
+func (r *TenantRepo) UpdateBranchWithAddress(ctx context.Context, id string, branch *db.BunBranch, address *db.BunAddress) error {
+	tc := sharedctx.FromContext(ctx)
+	if tc.TenantID == "" {
+		return fmt.Errorf("missing tenant context")
+	}
+	if address == nil {
+		return fmt.Errorf("address is required")
+	}
+
+	tx, err := r.raw.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	current := new(db.BunBranch)
+	err = tx.NewSelect().Model(current).
+		Column("id", "address_id").
+		Where("id = ?", id).
+		Where("tenant_id = ?", tc.TenantID).
+		For("UPDATE").
+		Scan(ctx)
+	if err == sql.ErrNoRows {
+		return fmt.Errorf("branch not found")
+	}
+	if err != nil {
+		return err
+	}
+
+	var addressID string
+	if current.AddressID == nil {
+		address.ID = uuid.NewString()
+		if tc.UserID != "" {
+			address.CreatedBy = &tc.UserID
+			address.UpdatedBy = &tc.UserID
+		}
+		_, err = tx.NewInsert().Model(address).
+			Column("id", "address", "baranggay", "city", "state", "zip_code", "country", "created_by", "updated_by").
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		addressID = address.ID
+	} else {
+		addressID = *current.AddressID
+		update := tx.NewUpdate().Model((*db.BunAddress)(nil)).
+			Set("address = ?", address.Address).
+			Set("baranggay = ?", address.Baranggay).
+			Set("city = ?", address.City).
+			Set("state = ?", address.State).
+			Set("zip_code = ?", address.ZipCode).
+			Set("country = ?", address.Country).
+			Set("updated_at = NOW()").
+			Where("id = ?", addressID)
+		if tc.UserID != "" {
+			update = update.Set("updated_by = ?", tc.UserID)
+		}
+		result, updateErr := update.Exec(ctx)
+		if updateErr != nil {
+			return updateErr
+		}
+		affected, updateErr := result.RowsAffected()
+		if updateErr != nil {
+			return updateErr
+		}
+		if affected != 1 {
+			return fmt.Errorf("branch address not found")
+		}
+	}
+
+	update := tx.NewUpdate().Model((*db.BunBranch)(nil)).
+		Set("name = ?", branch.Name).
+		Set("timezone = ?", branch.Timezone).
+		Set("phone = ?", branch.Phone).
+		Set("is_active = ?", branch.IsActive).
+		Set("measurement_system = ?", branch.MeasurementSystem).
+		Set("currency = ?", branch.Currency).
+		Set("address_id = ?", addressID).
+		Set("updated_at = NOW()").
+		Where("id = ?", id).
+		Where("tenant_id = ?", tc.TenantID)
+	if tc.UserID != "" {
+		update = update.Set("updated_by = ?", tc.UserID)
+	}
+	result, err := update.Exec(ctx)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return fmt.Errorf("branch not found")
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	branch.AddressID = &addressID
+	return nil
 }
 
 // CreateBranch inserts a branch for a tenant. Platform-level write, so it

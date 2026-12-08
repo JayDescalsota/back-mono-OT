@@ -102,12 +102,13 @@ type BranchHoursUpdateInput struct {
 }
 
 type BranchInput struct {
-	Name              string  `json:"name"`
-	Timezone          string  `json:"timezone"`
-	Phone             *string `json:"phone,omitempty"`
-	IsActive          bool    `json:"isActive"`
-	MeasurementSystem *string `json:"measurementSystem,omitempty"`
-	Currency          *string `json:"currency,omitempty"`
+	Name              string        `json:"name"`
+	Timezone          string        `json:"timezone"`
+	Phone             *string       `json:"phone,omitempty"`
+	IsActive          bool          `json:"isActive"`
+	MeasurementSystem *string       `json:"measurementSystem,omitempty"`
+	Currency          *string       `json:"currency,omitempty"`
+	Address           *AddressInput `json:"address,omitempty"`
 }
 
 type BranchPaymentSettings struct {
