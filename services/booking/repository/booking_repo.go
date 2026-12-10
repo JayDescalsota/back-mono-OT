@@ -12,14 +12,14 @@ import (
 )
 
 type BookingRepository struct {
-	db       *shareddb.ScopedDB
+	branchdb *shareddb.ScopedDB
 	tenantdb *shareddb.ScopedDB
 	alldb    *shareddb.ScopedDB
 }
 
 func NewBookingRepository(dbs *shareddb.DBSet) *BookingRepository {
 	return &BookingRepository{
-		db:       dbs.DB,
+		branchdb: dbs.BranchDB,
 		tenantdb: dbs.TenantDB,
 		alldb:    dbs.AllDB,
 	}
@@ -76,7 +76,7 @@ func (r *BookingRepository) FindSpecialHoursByBranch(ctx context.Context, branch
 }
 
 func (r *BookingRepository) CreateSpecialHours(ctx context.Context, m *db.BunBranchSpecialHours) error {
-	_, err := r.tenantdb.NewInsert(m).Exec(ctx)
+	_, err := r.tenantdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
@@ -113,7 +113,7 @@ func (r *BookingRepository) FindPractitionerSpecialHoursByPractitioner(ctx conte
 }
 
 func (r *BookingRepository) CreatePractitionerSpecialHours(ctx context.Context, m *db.BunPractitionerSpecialHours) error {
-	_, err := r.tenantdb.NewInsert(m).Exec(ctx)
+	_, err := r.tenantdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
@@ -124,7 +124,7 @@ func (r *BookingRepository) UpdatePractitionerSpecialHours(ctx context.Context, 
 
 func (r *BookingRepository) ListBranchHours(ctx context.Context) ([]*db.BunBranchHours, error) {
 	var list []*db.BunBranchHours
-	err := r.db.NewSelect(ctx, &list).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &list).Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -417,12 +417,12 @@ func (r *BookingRepository) NextTherapyDisciplineSortOrder(ctx context.Context) 
 }
 
 func (r *BookingRepository) CreateTherapyDiscipline(ctx context.Context, discipline *db.BunTherapyDiscipline) error {
-	_, err := r.alldb.NewInsert(discipline).Exec(ctx)
+	_, err := r.alldb.NewInsert(ctx, discipline).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) CreateBranchHours(ctx context.Context, m *db.BunBranchHours) error {
-	_, err := r.tenantdb.NewInsert(m).Exec(ctx)
+	_, err := r.tenantdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
@@ -460,7 +460,7 @@ func (r *BookingRepository) FindPractitionerBranchesByBranchAndRole(ctx context.
 
 func (r *BookingRepository) ListPractitionerBranches(ctx context.Context) ([]*db.BunPractitionerBranch, error) {
 	var list []*db.BunPractitionerBranch
-	err := r.db.NewSelect(ctx, &list).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &list).Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -468,12 +468,12 @@ func (r *BookingRepository) ListPractitionerBranches(ctx context.Context) ([]*db
 }
 
 func (r *BookingRepository) CreatePractitionerBranch(ctx context.Context, m *db.BunPractitionerBranch) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) DeletePractitionerBranch(ctx context.Context, id string) error {
-	_, err := r.db.NewDelete(ctx, (*db.BunPractitionerBranch)(nil)).Where("id = ?", id).Exec(ctx)
+	_, err := r.branchdb.NewDelete(ctx, (*db.BunPractitionerBranch)(nil)).Where("id = ?", id).Exec(ctx)
 	return err
 }
 
@@ -509,12 +509,12 @@ func (r *BookingRepository) FindPractitionerAvailabilities(ctx context.Context, 
 }
 
 func (r *BookingRepository) CreatePractitionerAvailability(ctx context.Context, m *db.BunPractitionerAvailability) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) DeletePractitionerAvailability(ctx context.Context, id string) error {
-	_, err := r.db.NewDelete(ctx, (*db.BunPractitionerAvailability)(nil)).Where("id = ?", id).Exec(ctx)
+	_, err := r.branchdb.NewDelete(ctx, (*db.BunPractitionerAvailability)(nil)).Where("id = ?", id).Exec(ctx)
 	return err
 }
 
@@ -551,17 +551,17 @@ func (r *BookingRepository) FindScheduleTemplatesByPractitioner(ctx context.Cont
 }
 
 func (r *BookingRepository) CreateScheduleTemplate(ctx context.Context, m *db.BunScheduleTemplate) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) UpdateScheduleTemplate(ctx context.Context, m *db.BunScheduleTemplate) error {
-	_, err := r.db.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
+	_, err := r.branchdb.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) DeleteScheduleTemplate(ctx context.Context, id string) error {
-	_, err := r.db.NewDelete(ctx, (*db.BunScheduleTemplate)(nil)).Where("id = ?", id).Exec(ctx)
+	_, err := r.branchdb.NewDelete(ctx, (*db.BunScheduleTemplate)(nil)).Where("id = ?", id).Exec(ctx)
 	return err
 }
 
@@ -602,13 +602,13 @@ func (r *BookingRepository) FindAppointmentSlots(ctx context.Context, branchID, 
 }
 
 func (r *BookingRepository) CreateAppointmentSlots(ctx context.Context, slots []*db.BunAppointmentSlot) error {
-	_, err := r.db.NewInsert(slots).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, slots).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) UpdateSlotStatus(ctx context.Context, id string, status string) error {
 	now := time.Now().UTC()
-	_, err := r.db.NewUpdate(ctx, (*db.BunAppointmentSlot)(nil)).
+	_, err := r.branchdb.NewUpdate(ctx, (*db.BunAppointmentSlot)(nil)).
 		Set("status = ?", status).
 		Set("updated_at = ?", now).
 		Where("id = ?", id).
@@ -659,18 +659,18 @@ func (r *BookingRepository) FindAppointments(ctx context.Context, branchID, pati
 }
 
 func (r *BookingRepository) CreateAppointment(ctx context.Context, m *db.BunAppointment) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) UpdateAppointment(ctx context.Context, m *db.BunAppointment) error {
-	_, err := r.db.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
+	_, err := r.branchdb.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) CancelAppointment(ctx context.Context, id string) error {
 	now := time.Now().UTC()
-	_, err := r.db.NewUpdate(ctx, (*db.BunAppointment)(nil)).
+	_, err := r.branchdb.NewUpdate(ctx, (*db.BunAppointment)(nil)).
 		Set("status = ?", "CANCELLED").
 		Set("updated_at = ?", now).
 		Where("id = ?", id).
@@ -702,12 +702,12 @@ func (r *BookingRepository) FindScheduleExceptions(ctx context.Context, branchID
 }
 
 func (r *BookingRepository) CreateScheduleException(ctx context.Context, m *db.BunScheduleException) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) DeleteScheduleException(ctx context.Context, id string) error {
-	_, err := r.db.NewDelete(ctx, (*db.BunScheduleException)(nil)).Where("id = ?", id).Exec(ctx)
+	_, err := r.branchdb.NewDelete(ctx, (*db.BunScheduleException)(nil)).Where("id = ?", id).Exec(ctx)
 	return err
 }
 
@@ -751,7 +751,7 @@ func (r *BookingRepository) FindPractitionerAvailabilitiesByPractitioner(ctx con
 
 func (r *BookingRepository) ListPractitionerAvailabilities(ctx context.Context) ([]*db.BunPractitionerAvailability, error) {
 	var list []*db.BunPractitionerAvailability
-	err := r.db.NewSelect(ctx, &list).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &list).Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -779,7 +779,7 @@ func (r *BookingRepository) UpdatePractitionerAvailability(ctx context.Context, 
 
 func (r *BookingRepository) ListScheduleTemplates(ctx context.Context) ([]*db.BunScheduleTemplate, error) {
 	var list []*db.BunScheduleTemplate
-	err := r.db.NewSelect(ctx, &list).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &list).Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -811,7 +811,7 @@ func (r *BookingRepository) FindAppointmentSlotsByFilter(ctx context.Context, br
 }
 
 func (r *BookingRepository) CreateAppointmentSlot(ctx context.Context, m *db.BunAppointmentSlot) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
@@ -824,7 +824,7 @@ func (r *BookingRepository) UpdateAppointmentSlot(ctx context.Context, m *db.Bun
 
 func (r *BookingRepository) FindAppointmentsByFilter(ctx context.Context, branchID, patientID, practitionerID, status, scheduledStart, scheduledEnd *string) ([]*db.BunAppointment, error) {
 	var list []*db.BunAppointment
-	query := r.db.NewSelect(ctx, &list)
+	query := r.branchdb.NewSelect(ctx, &list)
 	if patientID != nil && *patientID != "" {
 		query = query.Where("patient_id = ?", *patientID)
 	}
@@ -862,7 +862,7 @@ func (r *BookingRepository) GetBranchSlotSettings(ctx context.Context, branchID 
 }
 
 func (r *BookingRepository) UpsertBranchSlotSettings(ctx context.Context, m *db.BunBranchSlotSettings) error {
-	_, err := r.tenantdb.NewInsert(m).
+	_, err := r.tenantdb.NewInsert(ctx, m).
 		On("CONFLICT (branch_id) DO UPDATE").
 		Set("slot_mode = EXCLUDED.slot_mode").
 		Set("slot_capacity = EXCLUDED.slot_capacity").
@@ -893,7 +893,7 @@ func (r *BookingRepository) GetRoomByID(ctx context.Context, id string) (*db.Bun
 }
 
 func (r *BookingRepository) CreateRoom(ctx context.Context, m *db.BunBranchRoom, appointmentTypeIDs []string) error {
-	if _, err := r.tenantdb.NewInsert(m).Exec(ctx); err != nil {
+	if _, err := r.tenantdb.NewInsert(ctx, m).Exec(ctx); err != nil {
 		return err
 	}
 	for _, atID := range appointmentTypeIDs {
@@ -982,7 +982,7 @@ func (r *BookingRepository) FindScheduleExceptionsByPractitioner(ctx context.Con
 
 func (r *BookingRepository) ListScheduleExceptions(ctx context.Context) ([]*db.BunScheduleException, error) {
 	var list []*db.BunScheduleException
-	err := r.db.NewSelect(ctx, &list).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &list).Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -998,7 +998,7 @@ func (r *BookingRepository) UpdateScheduleException(ctx context.Context, m *db.B
 
 func (r *BookingRepository) FindAppointmentGoalByID(ctx context.Context, id string) (*db.BunAppointmentGoal, error) {
 	var m db.BunAppointmentGoal
-	err := r.db.NewSelect(ctx, &m).Where("id = ?", id).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &m).Where("id = ?", id).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -1010,7 +1010,7 @@ func (r *BookingRepository) FindAppointmentGoalByID(ctx context.Context, id stri
 
 func (r *BookingRepository) FindAppointmentGoals(ctx context.Context, appointmentID string) ([]*db.BunAppointmentGoal, error) {
 	var list []*db.BunAppointmentGoal
-	err := r.db.NewSelect(ctx, &list).
+	err := r.branchdb.NewSelect(ctx, &list).
 		Where("appointment_id = ? AND is_active = true", appointmentID).
 		Order("created_at ASC").
 		Scan(ctx)
@@ -1021,22 +1021,22 @@ func (r *BookingRepository) FindAppointmentGoals(ctx context.Context, appointmen
 }
 
 func (r *BookingRepository) CreateAppointmentGoal(ctx context.Context, m *db.BunAppointmentGoal) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) CreateAppointmentGoals(ctx context.Context, list []*db.BunAppointmentGoal) error {
-	_, err := r.db.NewInsert(&list).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, &list).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) UpdateAppointmentGoal(ctx context.Context, m *db.BunAppointmentGoal) error {
-	_, err := r.db.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
+	_, err := r.branchdb.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) RemoveAppointmentGoals(ctx context.Context, appointmentID string) error {
-	_, err := r.db.NewUpdate(ctx, (*db.BunAppointmentGoal)(nil)).
+	_, err := r.branchdb.NewUpdate(ctx, (*db.BunAppointmentGoal)(nil)).
 		Where("appointment_id = ?", appointmentID).
 		Set("is_active = ?", false).
 		Set("updated_at = ?", time.Now().UTC()).
@@ -1045,7 +1045,7 @@ func (r *BookingRepository) RemoveAppointmentGoals(ctx context.Context, appointm
 }
 
 func (r *BookingRepository) RemoveAppointmentGoal(ctx context.Context, id string) error {
-	_, err := r.db.NewUpdate(ctx, (*db.BunAppointmentGoal)(nil)).
+	_, err := r.branchdb.NewUpdate(ctx, (*db.BunAppointmentGoal)(nil)).
 		Where("id = ?", id).
 		Set("is_active = ?", false).
 		Set("updated_at = ?", time.Now().UTC()).
@@ -1057,7 +1057,7 @@ func (r *BookingRepository) RemoveAppointmentGoal(ctx context.Context, id string
 
 func (r *BookingRepository) FindSoapNoteByAppointment(ctx context.Context, appointmentID string) (*db.BunSoapNote, error) {
 	var m db.BunSoapNote
-	err := r.db.NewSelect(ctx, &m).Where("appointment_id = ?", appointmentID).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &m).Where("appointment_id = ?", appointmentID).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -1068,13 +1068,13 @@ func (r *BookingRepository) FindSoapNoteByAppointment(ctx context.Context, appoi
 }
 
 func (r *BookingRepository) CreateSoapNote(ctx context.Context, m *db.BunSoapNote) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
 func (r *BookingRepository) FindSoapNoteByID(ctx context.Context, id string) (*db.BunSoapNote, error) {
 	var m db.BunSoapNote
-	err := r.db.NewSelect(ctx, &m).Where("id = ?", id).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &m).Where("id = ?", id).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -1085,6 +1085,6 @@ func (r *BookingRepository) FindSoapNoteByID(ctx context.Context, id string) (*d
 }
 
 func (r *BookingRepository) UpdateSoapNote(ctx context.Context, m *db.BunSoapNote) error {
-	_, err := r.db.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
+	_, err := r.branchdb.NewUpdate(ctx, m).Where("id = ?", m.ID).Exec(ctx)
 	return err
 }

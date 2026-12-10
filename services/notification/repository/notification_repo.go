@@ -12,21 +12,21 @@ import (
 )
 
 type NotificationRepository struct {
-	db       *shareddb.ScopedDB
+	branchdb *shareddb.ScopedDB
 	tenantdb *shareddb.ScopedDB
 	alldb    *shareddb.ScopedDB
 }
 
 func NewNotificationRepository(dbs *shareddb.DBSet) *NotificationRepository {
 	return &NotificationRepository{
-		db:       dbs.DB,
+		branchdb: dbs.BranchDB,
 		tenantdb: dbs.TenantDB,
 		alldb:    dbs.AllDB,
 	}
 }
 
 func (r *NotificationRepository) Create(ctx context.Context, n *notificationdb.BunNotification) error {
-	_, err := r.db.NewInsert(n).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, n).Exec(ctx)
 	return err
 }
 
@@ -126,8 +126,9 @@ func (r *NotificationRepository) ReplaceSubscriptions(ctx context.Context, userI
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	txDB := r.tenantdb.WithTx(tx)
 
-	if _, err := tx.NewInsert().Model(&notificationdb.BunNotificationPreference{
+	if _, err := txDB.NewInsert(ctx, &notificationdb.BunNotificationPreference{
 		TenantID:   tctx.TenantID,
 		UserID:     userID,
 		Configured: true,
@@ -137,8 +138,7 @@ func (r *NotificationRepository) ReplaceSubscriptions(ctx context.Context, userI
 		return err
 	}
 
-	if _, err := tx.NewDelete().
-		Model((*notificationdb.BunNotificationSubscription)(nil)).
+	if _, err := txDB.NewDelete(ctx, (*notificationdb.BunNotificationSubscription)(nil)).
 		Where("tenant_id = ?", tctx.TenantID).
 		Where("user_id = ?", userID).
 		Exec(ctx); err != nil {
@@ -156,7 +156,7 @@ func (r *NotificationRepository) ReplaceSubscriptions(ctx context.Context, userI
 				CreatedAt: now,
 			})
 		}
-		if _, err := tx.NewInsert().Model(&rows).Exec(ctx); err != nil {
+		if _, err := txDB.NewInsert(ctx, &rows).Exec(ctx); err != nil {
 			return err
 		}
 	}

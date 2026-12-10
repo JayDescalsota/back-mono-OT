@@ -11,7 +11,7 @@ import (
 )
 
 type MessagingRepository struct {
-	db       *shareddb.ScopedDB
+	branchdb *shareddb.ScopedDB
 	tenantdb *shareddb.ScopedDB
 	alldb    *shareddb.ScopedDB
 	raw      *bun.DB
@@ -19,7 +19,7 @@ type MessagingRepository struct {
 
 func NewMessagingRepository(dbs *shareddb.DBSet) *MessagingRepository {
 	return &MessagingRepository{
-		db:       dbs.DB,
+		branchdb: dbs.BranchDB,
 		tenantdb: dbs.TenantDB,
 		alldb:    dbs.AllDB,
 		raw:      dbs.AllDB.Raw(),
@@ -90,7 +90,7 @@ func (r *MessagingRepository) ListThreadsByBranch(ctx context.Context, branchID 
 }
 
 func (r *MessagingRepository) CreateThread(ctx context.Context, m *db.BunMessageThread) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
@@ -115,7 +115,7 @@ func (r *MessagingRepository) FindMessageByID(ctx context.Context, id string) (*
 
 func (r *MessagingRepository) FindMessagesByThread(ctx context.Context, threadID string) ([]*db.BunMessage, error) {
 	var msgs []*db.BunMessage
-	err := r.db.NewSelect(ctx, &msgs).Where("thread_id = ?", threadID).Order("created_at ASC").Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &msgs).Where("thread_id = ?", threadID).Order("created_at ASC").Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (r *MessagingRepository) FindMessagesByThread(ctx context.Context, threadID
 }
 
 func (r *MessagingRepository) CreateMessage(ctx context.Context, m *db.BunMessage) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
@@ -148,7 +148,7 @@ func (r *MessagingRepository) FindParticipantByID(ctx context.Context, id string
 
 func (r *MessagingRepository) FindParticipantsByThread(ctx context.Context, threadID string) ([]*db.BunMessageParticipant, error) {
 	var participants []*db.BunMessageParticipant
-	err := r.db.NewSelect(ctx, &participants).Where("thread_id = ? AND is_active = true", threadID).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &participants).Where("thread_id = ? AND is_active = true", threadID).Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +157,7 @@ func (r *MessagingRepository) FindParticipantsByThread(ctx context.Context, thre
 
 func (r *MessagingRepository) FindParticipantByThreadAndUser(ctx context.Context, threadID, participantID string) (*db.BunMessageParticipant, error) {
 	var m db.BunMessageParticipant
-	err := r.db.NewSelect(ctx, &m).Where("thread_id = ? AND participant_id = ?", threadID, participantID).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &m).Where("thread_id = ? AND participant_id = ?", threadID, participantID).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -169,7 +169,7 @@ func (r *MessagingRepository) FindParticipantByThreadAndUser(ctx context.Context
 
 func (r *MessagingRepository) FindParticipantIDsByThread(ctx context.Context, threadID string) ([]string, error) {
 	var ids []string
-	err := r.db.NewSelect(ctx, (*db.BunMessageParticipant)(nil)).
+	err := r.branchdb.NewSelect(ctx, (*db.BunMessageParticipant)(nil)).
 		Column("participant_id").
 		Where("thread_id = ? AND is_active = true", threadID).
 		Scan(ctx, &ids)
@@ -180,7 +180,7 @@ func (r *MessagingRepository) FindParticipantIDsByThread(ctx context.Context, th
 }
 
 func (r *MessagingRepository) CreateParticipant(ctx context.Context, m *db.BunMessageParticipant) error {
-	_, err := r.db.NewInsert(m).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, m).Exec(ctx)
 	return err
 }
 
@@ -192,7 +192,7 @@ func (r *MessagingRepository) UpdateParticipant(ctx context.Context, m *db.BunMe
 // E2EE Public Keys
 
 func (r *MessagingRepository) SaveUserPublicKey(ctx context.Context, m *db.BunUserPublicKey) error {
-	_, err := r.alldb.NewInsert(m).On("CONFLICT (user_id) DO UPDATE SET public_key = EXCLUDED.public_key").Exec(ctx)
+	_, err := r.alldb.NewInsert(ctx, m).On("CONFLICT (user_id) DO UPDATE SET public_key = EXCLUDED.public_key").Exec(ctx)
 	return err
 }
 
@@ -214,7 +214,7 @@ func (r *MessagingRepository) SaveThreadKeys(ctx context.Context, keys []*db.Bun
 	if len(keys) == 0 {
 		return nil
 	}
-	_, err := r.alldb.NewInsert(&keys).Exec(ctx)
+	_, err := r.alldb.NewInsert(ctx, &keys).Exec(ctx)
 	return err
 }
 
@@ -233,7 +233,7 @@ func (r *MessagingRepository) FindThreadKey(ctx context.Context, threadID, userI
 // MarkParticipantRead stamps the user's read cursor for a thread. The SSE
 // stream and the thread list use last_read_at to decide what is unread.
 func (r *MessagingRepository) MarkParticipantRead(ctx context.Context, threadID, participantID string) error {
-	_, err := r.db.NewUpdate(ctx, (*db.BunMessageParticipant)(nil)).
+	_, err := r.branchdb.NewUpdate(ctx, (*db.BunMessageParticipant)(nil)).
 		Set("last_read_at = ?, updated_at = ?, updated_action = 'READ'", time.Now(), time.Now()).
 		Where("thread_id = ? AND participant_id = ? AND is_active = true", threadID, participantID).
 		Exec(ctx)

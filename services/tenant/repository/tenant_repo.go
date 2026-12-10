@@ -61,8 +61,8 @@ type TenantRepository interface {
 }
 
 type TenantRepo struct {
-	// db: tenant_id + branch_id scoped (default, most restrictive).
-	db *shareddb.ScopedDB
+	// branchdb: tenant_id + branch_id scoped (default, most restrictive).
+	branchdb *shareddb.ScopedDB
 	// tenantdb: tenant_id scoped only (cross-branch access e.g. listing a tenant's branches).
 	tenantdb *shareddb.ScopedDB
 	// alldb: no automatic filters (for root entities like tenants themselves, or system-level data).
@@ -74,7 +74,7 @@ type TenantRepo struct {
 
 func NewTenantRepo(dbs *shareddb.DBSet) *TenantRepo {
 	return &TenantRepo{
-		db:       dbs.DB,
+		branchdb: dbs.BranchDB,
 		tenantdb: dbs.TenantDB,
 		alldb:    dbs.AllDB,
 		raw:      dbs.AllDB.Raw(),
@@ -84,7 +84,7 @@ func NewTenantRepo(dbs *shareddb.DBSet) *TenantRepo {
 func (r *TenantRepo) FindTenantByID(ctx context.Context, id string) (*db.BunTenant, error) {
 	// r.db safely checks if BunTenant has tenant/branch columns (skips if absent).
 	tenant := new(db.BunTenant)
-	err := r.db.NewSelect(ctx, tenant).Where("id = ?", id).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, tenant).Where("id = ?", id).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -96,7 +96,7 @@ func (r *TenantRepo) FindTenantByID(ctx context.Context, id string) (*db.BunTena
 
 func (r *TenantRepo) FindTenantBySlug(ctx context.Context, slug string) (*db.BunTenant, error) {
 	tenant := new(db.BunTenant)
-	err := r.db.NewSelect(ctx, tenant).Where("slug = ?", slug).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, tenant).Where("slug = ?", slug).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -109,14 +109,14 @@ func (r *TenantRepo) FindTenantBySlug(ctx context.Context, slug string) (*db.Bun
 func (r *TenantRepo) ListTenants(ctx context.Context) ([]*db.BunTenant, error) {
 	// Admin-only: tenants table has no tenant_id column.
 	var tenants []*db.BunTenant
-	err := r.db.NewSelect(ctx, &tenants).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &tenants).Scan(ctx)
 	return tenants, err
 }
 
 // CreateTenant inserts a new client. Tenants are root entities (no tenant_id
 // column), so this always uses the unscoped connection.
 func (r *TenantRepo) CreateTenant(ctx context.Context, tenant *db.BunTenant) error {
-	_, err := r.alldb.NewInsert(tenant).Exec(ctx)
+	_, err := r.alldb.NewInsert(ctx, tenant).Exec(ctx)
 	return err
 }
 
@@ -152,14 +152,15 @@ func (r *TenantRepo) UpdateBranchWithAddress(ctx context.Context, id string, bra
 		return fmt.Errorf("address is required")
 	}
 
-	tx, err := r.raw.BeginTx(ctx, nil)
+	tx, err := r.branchdb.Raw().BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	txDB := r.branchdb.WithTx(tx)
 
 	current := new(db.BunBranch)
-	err = tx.NewSelect().Model(current).
+	err = txDB.NewSelect(ctx, current).
 		Column("id", "address_id").
 		Where("id = ?", id).
 		Where("tenant_id = ?", tc.TenantID).
@@ -179,7 +180,7 @@ func (r *TenantRepo) UpdateBranchWithAddress(ctx context.Context, id string, bra
 			address.CreatedBy = &tc.UserID
 			address.UpdatedBy = &tc.UserID
 		}
-		_, err = tx.NewInsert().Model(address).
+		_, err = txDB.NewInsert(ctx, address).
 			Column("id", "address", "baranggay", "city", "state", "zip_code", "country", "created_by", "updated_by").
 			Exec(ctx)
 		if err != nil {
@@ -188,7 +189,7 @@ func (r *TenantRepo) UpdateBranchWithAddress(ctx context.Context, id string, bra
 		addressID = address.ID
 	} else {
 		addressID = *current.AddressID
-		update := tx.NewUpdate().Model((*db.BunAddress)(nil)).
+		update := txDB.NewUpdate(ctx, (*db.BunAddress)(nil)).
 			Set("address = ?", address.Address).
 			Set("baranggay = ?", address.Baranggay).
 			Set("city = ?", address.City).
@@ -213,7 +214,7 @@ func (r *TenantRepo) UpdateBranchWithAddress(ctx context.Context, id string, bra
 		}
 	}
 
-	update := tx.NewUpdate().Model((*db.BunBranch)(nil)).
+	update := txDB.NewUpdate(ctx, (*db.BunBranch)(nil)).
 		Set("name = ?", branch.Name).
 		Set("timezone = ?", branch.Timezone).
 		Set("phone = ?", branch.Phone).
@@ -248,7 +249,7 @@ func (r *TenantRepo) UpdateBranchWithAddress(ctx context.Context, id string, bra
 // CreateBranch inserts a branch for a tenant. Platform-level write, so it
 // uses the unscoped connection (the caller stamps TenantID explicitly).
 func (r *TenantRepo) CreateBranch(ctx context.Context, branch *db.BunBranch) error {
-	_, err := r.alldb.NewInsert(branch).Exec(ctx)
+	_, err := r.alldb.NewInsert(ctx, branch).Exec(ctx)
 	return err
 }
 
@@ -260,14 +261,14 @@ func (r *TenantRepo) FindBranchesByTenant(ctx context.Context, tenantID string) 
 		err := r.tenantdb.NewSelect(ctx, &branches).Scan(ctx)
 		return branches, err
 	}
-	err := r.db.NewSelect(ctx, &branches).Where("tenant_id = ?", tenantID).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &branches).Where("tenant_id = ?", tenantID).Scan(ctx)
 	return branches, err
 }
 
 func (r *TenantRepo) FindRoleByID(ctx context.Context, id string) (*db.BunTenantRole, error) {
 	// Roles can be system-level (no tenant_id) — use alldb to avoid silently filtering them out.
 	role := new(db.BunTenantRole)
-	err := r.db.NewSelect(ctx, role).Where("id = ?", id).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, role).Where("id = ?", id).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -279,7 +280,7 @@ func (r *TenantRepo) FindRoleByID(ctx context.Context, id string) (*db.BunTenant
 
 func (r *TenantRepo) ListSystemRoles(ctx context.Context) ([]*db.BunTenantRole, error) {
 	var roles []*db.BunTenantRole
-	err := r.db.NewSelect(ctx, &roles).Where("is_system_role = ?", true).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, &roles).Where("is_system_role = ?", true).Scan(ctx)
 	return roles, err
 }
 
@@ -312,7 +313,7 @@ func (r *TenantRepo) ListRolesByBranch(ctx context.Context, branchID string) ([]
 func (r *TenantRepo) FindPermissionByID(ctx context.Context, id string) (*db.BunTenantPermission, error) {
 	// Permissions are system-level definitions — use alldb.
 	perm := new(db.BunTenantPermission)
-	err := r.db.NewSelect(ctx, perm).Where("id = ?", id).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, perm).Where("id = ?", id).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -342,7 +343,7 @@ func (r *TenantRepo) ListModules(ctx context.Context) ([]*db.BunModule, error) {
 }
 
 func (r *TenantRepo) CreateRole(ctx context.Context, role *db.BunTenantRole) error {
-	_, err := r.alldb.NewInsert(role).Exec(ctx)
+	_, err := r.alldb.NewInsert(ctx, role).Exec(ctx)
 	return err
 }
 
@@ -350,7 +351,7 @@ func (r *TenantRepo) CreateRole(ctx context.Context, role *db.BunTenantRole) err
 // Callers dedupe first (match on resource+action+scope); the table has no
 // uniqueness guard beyond the primary key.
 func (r *TenantRepo) CreatePermission(ctx context.Context, perm *db.BunTenantPermission) error {
-	_, err := r.alldb.NewInsert(perm).Exec(ctx)
+	_, err := r.alldb.NewInsert(ctx, perm).Exec(ctx)
 	return err
 }
 
@@ -670,7 +671,7 @@ func (r *TenantRepo) scanInvite(ctx context.Context, where string, args ...inter
 }
 
 func (r *TenantRepo) CreateInvite(ctx context.Context, inv *db.BunTenantInvite) error {
-	_, err := r.alldb.NewInsert(inv).Exec(ctx)
+	_, err := r.alldb.NewInsert(ctx, inv).Exec(ctx)
 	return err
 }
 
@@ -754,7 +755,7 @@ func (r *TenantRepo) RefreshInvite(ctx context.Context, id string) (*model.Tenan
 
 func (r *TenantRepo) FindAddressByID(ctx context.Context, id string) (*db.BunAddress, error) {
 	addr := new(db.BunAddress)
-	err := r.db.NewSelect(ctx, addr).Where("id = ?", id).Scan(ctx)
+	err := r.branchdb.NewSelect(ctx, addr).Where("id = ?", id).Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -765,11 +766,11 @@ func (r *TenantRepo) FindAddressByID(ctx context.Context, id string) (*db.BunAdd
 }
 
 func (r *TenantRepo) CreateAddress(ctx context.Context, addr *db.BunAddress) error {
-	_, err := r.db.NewInsert(addr).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, addr).Exec(ctx)
 	return err
 }
 
 func (r *TenantRepo) UpdateAddress(ctx context.Context, id string, addr *db.BunAddress) error {
-	_, err := r.db.NewUpdate(ctx, addr).Where("id = ?", id).Exec(ctx)
+	_, err := r.branchdb.NewUpdate(ctx, addr).Where("id = ?", id).Exec(ctx)
 	return err
 }

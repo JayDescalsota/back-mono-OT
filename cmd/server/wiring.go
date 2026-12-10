@@ -61,7 +61,7 @@ func newRepositories(db *bun.DB) Repositories {
 		Bookings:      bookingrepo.NewBookingRepository(dbSet),
 		Messaging:     messagingrepo.NewMessagingRepository(dbSet),
 		Payments:      paymentrepo.NewPaymentRepository(dbSet),
-		Templates:     templaterepo.NewTemplateRepo(db),
+		Templates:     templaterepo.NewTemplateRepo(dbSet),
 		Notifications: notificationrepo.NewNotificationRepository(dbSet),
 	}
 }

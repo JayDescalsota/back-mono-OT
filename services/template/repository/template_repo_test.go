@@ -9,6 +9,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/clinicmanager/services/template/db"
 	"github.com/clinicmanager/services/template/repository"
+	sharedctx "github.com/clinicmanager/shared/context"
+	shareddb "github.com/clinicmanager/shared/db"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 )
@@ -20,7 +22,8 @@ func TestCreateStoresSchemaAsJSONBObject(t *testing.T) {
 	}
 	defer sqlDB.Close()
 
-	repo := repository.NewTemplateRepo(bun.NewDB(sqlDB, pgdialect.New()))
+	repo := repository.NewTemplateRepo(shareddb.NewDBSet(bun.NewDB(sqlDB, pgdialect.New())))
+	ctx := sharedctx.SetBranchID(sharedctx.SetTenantID(context.Background(), "tenant-id"), "branch-id")
 	template := &db.BunFormTemplate{
 		ID:           "template-id",
 		TenantID:     "tenant-id",
@@ -35,7 +38,7 @@ func TestCreateStoresSchemaAsJSONBObject(t *testing.T) {
 	const schema = `{"schemaVersion":1,"components":[]}`
 
 	mock.ExpectBegin()
-	mock.ExpectQuery(`INSERT INTO "template_definitions"`).
+	mock.ExpectQuery(`INSERT INTO "template_definitions".+'tenant-id'.+'branch-id'`).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"draft_version_id", "published_version_id", "created_by", "updated_by",
 		}).AddRow(nil, nil, nil, nil))
@@ -47,7 +50,7 @@ func TestCreateStoresSchemaAsJSONBObject(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	if err := repo.Create(context.Background(), template, schema); err != nil {
+	if err := repo.Create(ctx, template, schema); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {

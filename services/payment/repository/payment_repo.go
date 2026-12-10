@@ -48,14 +48,14 @@ type PaymentRepository interface {
 }
 
 type paymentRepository struct {
-	db       *shareddb.ScopedDB
+	branchdb *shareddb.ScopedDB
 	tenantdb *shareddb.ScopedDB
 	alldb    *shareddb.ScopedDB
 }
 
 func NewPaymentRepository(dbs *shareddb.DBSet) PaymentRepository {
 	return &paymentRepository{
-		db:       dbs.DB,
+		branchdb: dbs.BranchDB,
 		tenantdb: dbs.TenantDB,
 		alldb:    dbs.AllDB,
 	}
@@ -76,7 +76,7 @@ func (r *paymentRepository) FindWallet(ctx context.Context, tenantID, branchID, 
 }
 
 func (r *paymentRepository) CreateWallet(ctx context.Context, wallet *db.BunPaymentWallet) error {
-	_, err := r.tenantdb.NewInsert(wallet).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, err := r.tenantdb.NewInsert(ctx, wallet).On("CONFLICT DO NOTHING").Exec(ctx)
 	return err
 }
 
@@ -109,7 +109,7 @@ func (r *paymentRepository) HeldCents(ctx context.Context, walletID string) (int
 }
 
 func (r *paymentRepository) CreateHold(ctx context.Context, hold *db.BunPaymentHold) error {
-	_, err := r.tenantdb.NewInsert(hold).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, err := r.tenantdb.NewInsert(ctx, hold).On("CONFLICT DO NOTHING").Exec(ctx)
 	return err
 }
 
@@ -140,7 +140,7 @@ func (r *paymentRepository) ReleaseHold(ctx context.Context, appointmentID strin
 }
 
 func (r *paymentRepository) InsertLedgerEntry(ctx context.Context, entry *db.BunPaymentLedger) error {
-	_, err := r.tenantdb.NewInsert(entry).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, err := r.tenantdb.NewInsert(ctx, entry).On("CONFLICT DO NOTHING").Exec(ctx)
 	return err
 }
 
@@ -159,7 +159,7 @@ func (r *paymentRepository) FindConsumptionByAppointment(ctx context.Context, ap
 }
 
 func (r *paymentRepository) CreateTopUp(ctx context.Context, topUp *db.BunPaymentTopUp) error {
-	_, err := r.tenantdb.NewInsert(topUp).Exec(ctx)
+	_, err := r.tenantdb.NewInsert(ctx, topUp).Exec(ctx)
 	return err
 }
 
@@ -246,7 +246,7 @@ func (r *paymentRepository) ListLedger(ctx context.Context, walletID string, lim
 }
 
 func (r *paymentRepository) InsertBill(ctx context.Context, bill *db.BunPaymentBill) error {
-	_, err := r.tenantdb.NewInsert(bill).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, err := r.tenantdb.NewInsert(ctx, bill).On("CONFLICT DO NOTHING").Exec(ctx)
 	return err
 }
 
@@ -403,7 +403,7 @@ func (r *paymentRepository) MarkBillPaid(ctx context.Context, id string, paidCen
 }
 
 func (r *paymentRepository) UpsertBranchService(ctx context.Context, svc *db.BunBranchService) (*db.BunBranchService, error) {
-	query := r.tenantdb.NewInsert(svc)
+	query := r.tenantdb.NewInsert(ctx, svc)
 	if svc.DisciplineID == nil {
 		query.On("CONFLICT (branch_id, appointment_type_id) WHERE discipline_id IS NULL DO UPDATE")
 	} else {
@@ -453,14 +453,15 @@ func (r *paymentRepository) ListBranchServices(ctx context.Context, branchID str
 }
 
 func (r *paymentRepository) DeleteBranchService(ctx context.Context, tenantID, branchID, serviceID, reason, removedBy string) error {
-	tx, err := r.alldb.Raw().BeginTx(ctx, nil)
+	tx, err := r.branchdb.Raw().BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	txDB := r.branchdb.WithTx(tx)
 
 	service := new(db.BunBranchService)
-	err = tx.NewSelect().Model(service).
+	err = txDB.NewSelect(ctx, service).
 		Where("tenant_id = ? AND branch_id = ? AND id = ?", tenantID, branchID, serviceID).
 		For("UPDATE").
 		Scan(ctx)
@@ -484,10 +485,10 @@ func (r *paymentRepository) DeleteBranchService(ctx context.Context, tenantID, b
 		RemovedBy:         removedBy,
 		RemovedAt:         time.Now().UTC(),
 	}
-	if _, err := tx.NewInsert().Model(removal).Exec(ctx); err != nil {
+	if _, err := txDB.NewInsert(ctx, removal).Exec(ctx); err != nil {
 		return err
 	}
-	result, err := tx.NewDelete().Model((*db.BunBranchService)(nil)).
+	result, err := txDB.NewDelete(ctx, (*db.BunBranchService)(nil)).
 		Where("tenant_id = ? AND branch_id = ? AND id = ?", tenantID, branchID, serviceID).
 		Exec(ctx)
 	if err != nil {
@@ -518,7 +519,7 @@ func (r *paymentRepository) GetBranchSettings(ctx context.Context, branchID stri
 }
 
 func (r *paymentRepository) UpsertBranchSettings(ctx context.Context, settings *db.BunBranchSetting) (*db.BunBranchSetting, error) {
-	_, err := r.tenantdb.NewInsert(settings).
+	_, err := r.tenantdb.NewInsert(ctx, settings).
 		On("CONFLICT (branch_id) DO UPDATE").
 		Set("payment_mode = EXCLUDED.payment_mode").
 		Set("tenant_id = EXCLUDED.tenant_id").

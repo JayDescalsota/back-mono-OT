@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/clinicmanager/services/template/db"
+	shareddb "github.com/clinicmanager/shared/db"
 	"github.com/google/uuid"
-	"github.com/uptrace/bun"
 )
 
 type TemplateRepository interface {
@@ -40,16 +40,16 @@ type SubmissionRow struct {
 }
 
 type TemplateRepo struct {
-	raw *bun.DB
+	branchdb *shareddb.ScopedDB
 }
 
-func NewTemplateRepo(raw *bun.DB) *TemplateRepo {
-	return &TemplateRepo{raw: raw}
+func NewTemplateRepo(dbs *shareddb.DBSet) *TemplateRepo {
+	return &TemplateRepo{branchdb: dbs.BranchDB}
 }
 
 func (r *TemplateRepo) List(ctx context.Context, tenantID, branchID string) ([]*db.BunFormTemplate, error) {
 	var templates []*db.BunFormTemplate
-	err := r.raw.NewSelect().Model(&templates).
+	err := r.branchdb.NewSelect(ctx, &templates).
 		Where("tenant_id = ?", tenantID).
 		Where("branch_id = ?", branchID).
 		Where("status <> 'archived'").
@@ -60,7 +60,7 @@ func (r *TemplateRepo) List(ctx context.Context, tenantID, branchID string) ([]*
 
 func (r *TemplateRepo) Find(ctx context.Context, tenantID, branchID, id string) (*db.BunFormTemplate, error) {
 	template := new(db.BunFormTemplate)
-	err := r.raw.NewSelect().Model(template).
+	err := r.branchdb.NewSelect(ctx, template).
 		Where("id = ?", id).
 		Where("tenant_id = ?", tenantID).
 		Where("branch_id = ?", branchID).
@@ -84,7 +84,7 @@ func (r *TemplateRepo) CurrentVersion(ctx context.Context, template *db.BunFormT
 		return nil, nil
 	}
 	version := new(db.BunFormTemplateVersion)
-	err := r.raw.NewSelect().Model(version).
+	err := r.branchdb.NewSelect(ctx, version).
 		Where("id = ?", *versionID).
 		Where("template_id = ?", template.ID).
 		Scan(ctx)
@@ -96,7 +96,7 @@ func (r *TemplateRepo) CurrentVersion(ctx context.Context, template *db.BunFormT
 
 func (r *TemplateRepo) FindVersion(ctx context.Context, templateID, versionID string) (*db.BunFormTemplateVersion, error) {
 	version := new(db.BunFormTemplateVersion)
-	err := r.raw.NewSelect().Model(version).
+	err := r.branchdb.NewSelect(ctx, version).
 		Where("id = ?", versionID).
 		Where("template_id = ?", templateID).
 		Scan(ctx)
@@ -110,11 +110,12 @@ func (r *TemplateRepo) FindVersion(ctx context.Context, templateID, versionID st
 }
 
 func (r *TemplateRepo) Create(ctx context.Context, template *db.BunFormTemplate, schema string) error {
-	tx, err := r.raw.BeginTx(ctx, nil)
+	tx, err := r.branchdb.Raw().BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	txDB := r.branchdb.WithTx(tx)
 
 	version := &db.BunFormTemplateVersion{
 		ID:         uuid.NewString(),
@@ -126,14 +127,14 @@ func (r *TemplateRepo) Create(ctx context.Context, template *db.BunFormTemplate,
 		CreatedBy:  template.CreatedBy,
 	}
 	template.DraftVersionID = nil
-	if _, err := tx.NewInsert().Model(template).Exec(ctx); err != nil {
+	if _, err := txDB.NewInsert(ctx, template).Exec(ctx); err != nil {
 		return err
 	}
-	if _, err := tx.NewInsert().Model(version).Exec(ctx); err != nil {
+	if _, err := txDB.NewInsert(ctx, version).Exec(ctx); err != nil {
 		return err
 	}
 	template.DraftVersionID = &version.ID
-	if _, err := tx.NewUpdate().Model(template).
+	if _, err := txDB.NewUpdate(ctx, template).
 		Column("draft_version_id").
 		Where("id = ?", template.ID).
 		Exec(ctx); err != nil {
@@ -143,14 +144,15 @@ func (r *TemplateRepo) Create(ctx context.Context, template *db.BunFormTemplate,
 }
 
 func (r *TemplateRepo) SaveDraft(ctx context.Context, tenantID, branchID string, template *db.BunFormTemplate, schema string, actorID *string) error {
-	tx, err := r.raw.BeginTx(ctx, nil)
+	tx, err := r.branchdb.Raw().BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	txDB := r.branchdb.WithTx(tx)
 
 	current := new(db.BunFormTemplate)
-	err = tx.NewSelect().Model(current).
+	err = txDB.NewSelect(ctx, current).
 		Where("id = ?", template.ID).
 		Where("tenant_id = ?", tenantID).
 		Where("branch_id = ?", branchID).
@@ -165,7 +167,7 @@ func (r *TemplateRepo) SaveDraft(ctx context.Context, tenantID, branchID string,
 	}
 
 	if current.DraftVersionID != nil {
-		result, updateErr := tx.NewUpdate().Model((*db.BunFormTemplateVersion)(nil)).
+		result, updateErr := txDB.NewUpdate(ctx, (*db.BunFormTemplateVersion)(nil)).
 			Set("schema_json = ?::jsonb", schema).
 			Where("id = ?", *current.DraftVersionID).
 			Where("template_id = ?", current.ID).
@@ -181,7 +183,7 @@ func (r *TemplateRepo) SaveDraft(ctx context.Context, tenantID, branchID string,
 		}
 	} else {
 		var latest db.BunFormTemplateVersion
-		err = tx.NewSelect().Model(&latest).
+		err = txDB.NewSelect(ctx, &latest).
 			Where("template_id = ?", current.ID).
 			Order("version DESC").
 			Limit(1).
@@ -201,7 +203,7 @@ func (r *TemplateRepo) SaveDraft(ctx context.Context, tenantID, branchID string,
 			CreatedAt:  time.Now(),
 			CreatedBy:  actorID,
 		}
-		if _, err = tx.NewInsert().Model(draft).Exec(ctx); err != nil {
+		if _, err = txDB.NewInsert(ctx, draft).Exec(ctx); err != nil {
 			return err
 		}
 		current.DraftVersionID = &draft.ID
@@ -214,7 +216,7 @@ func (r *TemplateRepo) SaveDraft(ctx context.Context, tenantID, branchID string,
 	current.Status = "draft"
 	current.UpdatedAt = time.Now()
 	current.UpdatedBy = actorID
-	_, err = tx.NewUpdate().Model(current).
+	_, err = txDB.NewUpdate(ctx, current).
 		Column("title", "template_type", "appointment_type_id", "discipline_id", "status", "draft_version_id", "updated_at", "updated_by").
 		Where("id = ?", current.ID).
 		Where("tenant_id = ?", tenantID).
@@ -227,14 +229,15 @@ func (r *TemplateRepo) SaveDraft(ctx context.Context, tenantID, branchID string,
 }
 
 func (r *TemplateRepo) Publish(ctx context.Context, tenantID, branchID, id, expectedVersionID, expectedSchema string) error {
-	tx, err := r.raw.BeginTx(ctx, nil)
+	tx, err := r.branchdb.Raw().BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	txDB := r.branchdb.WithTx(tx)
 
 	template := new(db.BunFormTemplate)
-	err = tx.NewSelect().Model(template).
+	err = txDB.NewSelect(ctx, template).
 		Where("id = ?", id).
 		Where("tenant_id = ?", tenantID).
 		Where("branch_id = ?", branchID).
@@ -252,7 +255,7 @@ func (r *TemplateRepo) Publish(ctx context.Context, tenantID, branchID, id, expe
 	}
 
 	version := new(db.BunFormTemplateVersion)
-	err = tx.NewSelect().Model(version).
+	err = txDB.NewSelect(ctx, version).
 		Where("id = ?", expectedVersionID).
 		Where("template_id = ?", template.ID).
 		For("UPDATE").
@@ -268,7 +271,7 @@ func (r *TemplateRepo) Publish(ctx context.Context, tenantID, branchID, id, expe
 	}
 
 	now := time.Now()
-	result, err := tx.NewUpdate().Model((*db.BunFormTemplateVersion)(nil)).
+	result, err := txDB.NewUpdate(ctx, (*db.BunFormTemplateVersion)(nil)).
 		Set("status = 'published'").
 		Set("published_at = ?", now).
 		Where("id = ?", expectedVersionID).
@@ -287,7 +290,7 @@ func (r *TemplateRepo) Publish(ctx context.Context, tenantID, branchID, id, expe
 	template.DraftVersionID = nil
 	template.Status = "published"
 	template.UpdatedAt = now
-	result, err = tx.NewUpdate().Model(template).
+	result, err = txDB.NewUpdate(ctx, template).
 		Column("published_version_id", "draft_version_id", "status", "updated_at").
 		Where("id = ?", template.ID).
 		Where("tenant_id = ?", tenantID).
@@ -305,7 +308,7 @@ func (r *TemplateRepo) Publish(ctx context.Context, tenantID, branchID, id, expe
 }
 
 func (r *TemplateRepo) Archive(ctx context.Context, tenantID, branchID, id string) error {
-	result, err := r.raw.NewUpdate().Model((*db.BunFormTemplate)(nil)).
+	result, err := r.branchdb.NewUpdate(ctx, (*db.BunFormTemplate)(nil)).
 		Set("status = 'archived'").
 		Set("updated_at = ?", time.Now()).
 		Where("id = ?", id).
@@ -325,13 +328,13 @@ func (r *TemplateRepo) Archive(ctx context.Context, tenantID, branchID, id strin
 }
 
 func (r *TemplateRepo) CreateSubmission(ctx context.Context, submission *db.BunFormSubmission) error {
-	_, err := r.raw.NewInsert().Model(submission).Exec(ctx)
+	_, err := r.branchdb.NewInsert(ctx, submission).Exec(ctx)
 	return err
 }
 
 func (r *TemplateRepo) FindSubmission(ctx context.Context, tenantID, branchID, id string) (*db.BunFormSubmission, error) {
 	submission := new(db.BunFormSubmission)
-	err := r.raw.NewSelect().Model(submission).
+	err := r.branchdb.NewSelect(ctx, submission).
 		Where("id = ?", id).
 		Where("tenant_id = ?", tenantID).
 		Where("branch_id = ?", branchID).
@@ -347,7 +350,7 @@ func (r *TemplateRepo) FindSubmission(ctx context.Context, tenantID, branchID, i
 
 func (r *TemplateRepo) ListSubmissionsByContext(ctx context.Context, tenantID, branchID, contextType, contextID string) ([]*SubmissionRow, error) {
 	rows := []*SubmissionRow{}
-	err := r.raw.NewRaw(`
+	err := r.branchdb.Raw().NewRaw(`
 		SELECT s.id,
 		       s.template_id,
 		       COALESCE(s.template_title, d.title) AS template_title,
