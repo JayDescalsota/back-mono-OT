@@ -29,8 +29,10 @@ for migration in "$migration_dir"/*.up.sql; do
 	filename="$(basename "$migration")"
 	version="${filename%.up.sql}"
 
-	state="$("$psql" "$DB_URL" -Atq -v version="$version" -c \
-		"SELECT CASE WHEN dirty THEN 'dirty' ELSE 'clean' END FROM schema_migrations WHERE version = :'version';" | tr -d '\r')"
+	state="$("$psql" "$DB_URL" -Atq -v version="$version" -f - <<'SQL'
+SELECT CASE WHEN dirty THEN 'dirty' ELSE 'clean' END FROM schema_migrations WHERE version = :'version';
+SQL
+)"
 	if [ "$state" = "clean" ]; then
 		continue
 	fi
@@ -39,20 +41,23 @@ for migration in "$migration_dir"/*.up.sql; do
 	if [ "$state" = "dirty" ] && [ -f "$down_migration" ]; then
 		echo "rolling back dirty $filename"
 		"$psql" "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$down_migration" >/dev/null 2>&1 || true
-		"$psql" "$DB_URL" -v ON_ERROR_STOP=1 -q -v version="$version" -c \
-			"DELETE FROM schema_migrations WHERE version = :'version';" >/dev/null
+		"$psql" "$DB_URL" -v ON_ERROR_STOP=1 -q -v version="$version" -f - >/dev/null <<'SQL'
+DELETE FROM schema_migrations WHERE version = :'version';
+SQL
 	fi
 
 	echo "applying $filename"
-	"$psql" "$DB_URL" -v ON_ERROR_STOP=1 -q -v version="$version" -c \
-		"INSERT INTO schema_migrations (version, dirty) VALUES (:'version', true)
-		 ON CONFLICT (version) DO UPDATE SET dirty = true;" >/dev/null
+	"$psql" "$DB_URL" -v ON_ERROR_STOP=1 -q -v version="$version" -f - >/dev/null <<'SQL'
+INSERT INTO schema_migrations (version, dirty) VALUES (:'version', true)
+ON CONFLICT (version) DO UPDATE SET dirty = true;
+SQL
 	if ! "$psql" "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$migration" >/dev/null; then
 		echo "migration failed: $filename (marked dirty)" >&2
 		exit 1
 	fi
-	"$psql" "$DB_URL" -v ON_ERROR_STOP=1 -q -v version="$version" -c \
-		"UPDATE schema_migrations SET dirty = false, applied_at = NOW() WHERE version = :'version';" >/dev/null
+	"$psql" "$DB_URL" -v ON_ERROR_STOP=1 -q -v version="$version" -f - >/dev/null <<'SQL'
+UPDATE schema_migrations SET dirty = false, applied_at = NOW() WHERE version = :'version';
+SQL
 done
 
 echo "migrations up to date"
