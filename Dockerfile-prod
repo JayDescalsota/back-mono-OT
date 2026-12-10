@@ -9,13 +9,15 @@ COPY cmd/ ./cmd/
 RUN CGO_ENABLED=0 GOOS=linux go build -o server -ldflags="-s -w" ./cmd/server
 
 FROM alpine:3.22
-RUN apk --no-cache add ca-certificates redis \
+RUN apk --no-cache add ca-certificates redis postgresql-client \
 	&& mkdir -p /var/lib/redis
 WORKDIR /app
 COPY --from=builder /app/server .
+COPY migrations/ ./migrations/
+COPY migrate-prod.sh /app/migrate-prod.sh
 COPY docker-entrypoint-prod.sh /usr/local/bin/docker-entrypoint-prod.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint-prod.sh
+RUN chmod +x /app/migrate-prod.sh /usr/local/bin/docker-entrypoint-prod.sh
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-	CMD wget -q -O - http://127.0.0.1:4000/health >/dev/null || exit 1
+	CMD wget -q -O - "http://127.0.0.1:${PORT:-4000}/health" >/dev/null || exit 1
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint-prod.sh"]

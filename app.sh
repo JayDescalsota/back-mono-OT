@@ -11,7 +11,7 @@ fi
 
 usage() {
   cat <<EOF
-Usage: $0 {up|up-prod|down|down-prod|build|setup|migrate|gqlgen} [options]
+Usage: $0 {up|up-prod|down|down-prod|build|setup|migrate|migrate-prod|gqlgen} [options]
 
 Commands:
   up          Start dev services via compose (Docker or Podman)
@@ -20,7 +20,8 @@ Commands:
   down-prod   Stop the production stack
   build       Regenerate GraphQL, build Go binary, restart app container
   setup       Reset containers, run migrations, and start everything
-  migrate     Run migrations only
+  migrate     Run dev migrations only
+  migrate-prod Apply migrations to the production database (.env.prod)
   gqlgen      Regenerate the unified GraphQL schema
 
 Migration forms: migrate | migrate VERSION up|down
@@ -45,7 +46,7 @@ for arg in "$@"; do
 done
 
 case "$CMD" in
-  up|up-prod|down|down-prod|build|setup|migrate|gqlgen) ;;
+  up|up-prod|down|down-prod|build|setup|migrate|migrate-prod|gqlgen) ;;
   *) echo "Unknown command: $CMD" >&2; usage ;;
 esac
 
@@ -218,7 +219,7 @@ generate_gqlgen() {
 }
 
 case "$CMD" in
-  up|up-prod|down|down-prod|build|setup|migrate)
+  up|up-prod|down|down-prod|build|setup|migrate|migrate-prod)
     ensure_container_running
     ;;
 esac
@@ -250,6 +251,11 @@ case "$CMD" in
   down-prod)
     require_prod_env
     $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" down
+    ;;
+  migrate-prod)
+    require_prod_env
+    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" build app
+    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" run --rm --entrypoint /app/migrate-prod.sh app
     ;;
   down)
     $DOCKER_COMPOSE down

@@ -40,5 +40,8 @@ Legacy exceptions (predate the rule, do not rename without asking):
   external/managed and comes from `DB_URL`.
 - Copy `.env.prod.example` to `.env.prod`, fill it in, then:
   `docker compose -f docker-compose.prod.yml up -d --build`.
-- Migrations are not applied automatically. Apply `migrations/*.up.sql` to the
-  managed database and record them in `schema_migrations` like `app.sh` does.
+- Migrations run automatically at container start via `migrate-prod.sh`
+  (idempotent through `schema_migrations`); set `RUN_MIGRATIONS=false` to
+  disable. Manual run: `./app.sh migrate-prod`.
+- The prod entrypoint forces `REDIS_ADDR=127.0.0.1:6379`, so PaaS-injected
+  Redis hostnames are ignored; Redis always runs inside the app container.
