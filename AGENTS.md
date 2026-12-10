@@ -25,8 +25,7 @@ Legacy exceptions (predate the rule, do not rename without asking):
   psql and record them in `schema_migrations` like `app.sh` does.
 
 ## Conventions
-- Bun models mirror tables 1:1 (`services/<svc>/db/models.go`).
-- Adding a GraphQL type: schema.graphqls → gqlgen.yml binding →
+- Bun models mirror tables 1:1 (`services/<svc>/db/models.go`).- Adding a GraphQL type: schema.graphqls → gqlgen.yml binding →
   `go run github.com/99designs/gqlgen generate` → resolver in
   `graph/schema.resolvers.go`. If generation fails on its own new references,
   temporarily stub the service usage, generate, then restore.
@@ -34,3 +33,12 @@ Legacy exceptions (predate the rule, do not rename without asking):
   root generated input types — update it in lockstep when inputs change.
 - `tenant_permissions` are code-seeded definitions; page modules live in the
   `modules` DB table (queried via `modules`); role→permission LINKS are data.
+
+## Production (single container)
+- `docker-compose.prod.yml` runs only the app. Redis runs inside that same
+  container bound to `127.0.0.1:6379` (`docker-entrypoint-prod.sh`); Postgres is
+  external/managed and comes from `DB_URL`.
+- Copy `.env.prod.example` to `.env.prod`, fill it in, then:
+  `docker compose -f docker-compose.prod.yml up -d --build`.
+- Migrations are not applied automatically. Apply `migrations/*.up.sql` to the
+  managed database and record them in `schema_migrations` like `app.sh` does.

@@ -11,11 +11,13 @@ fi
 
 usage() {
   cat <<EOF
-Usage: $0 {up|down|build|setup|migrate|gqlgen} [options]
+Usage: $0 {up|up-prod|down|down-prod|build|setup|migrate|gqlgen} [options]
 
 Commands:
-  up          Start services via compose (Docker or Podman)
-  down        Stop services via compose (Docker or Podman)
+  up          Start dev services via compose (Docker or Podman)
+  up-prod     Build and start the single-container production stack (.env.prod)
+  down        Stop dev services via compose (Docker or Podman)
+  down-prod   Stop the production stack
   build       Regenerate GraphQL, build Go binary, restart app container
   setup       Reset containers, run migrations, and start everything
   migrate     Run migrations only
@@ -43,7 +45,7 @@ for arg in "$@"; do
 done
 
 case "$CMD" in
-  up|down|build|setup|migrate|gqlgen) ;;
+  up|up-prod|down|down-prod|build|setup|migrate|gqlgen) ;;
   *) echo "Unknown command: $CMD" >&2; usage ;;
 esac
 
@@ -216,7 +218,7 @@ generate_gqlgen() {
 }
 
 case "$CMD" in
-  up|down|build|setup|migrate)
+  up|up-prod|down|down-prod|build|setup|migrate)
     ensure_container_running
     ;;
 esac
@@ -227,9 +229,27 @@ case "$CMD" in
     ;;
 esac
 
+PROD_COMPOSE_FILE="$SCRIPT_DIR/docker-compose.prod.yml"
+
+require_prod_env() {
+  if [ ! -f "$SCRIPT_DIR/.env.prod" ]; then
+    echo "Missing .env.prod. Create it first:" >&2
+    echo "  cp $SCRIPT_DIR/.env.prod.example $SCRIPT_DIR/.env.prod" >&2
+    exit 1
+  fi
+}
+
 case "$CMD" in
   up)
     $DOCKER_COMPOSE up -d
+    ;;
+  up-prod)
+    require_prod_env
+    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" up -d --build
+    ;;
+  down-prod)
+    require_prod_env
+    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" down
     ;;
   down)
     $DOCKER_COMPOSE down

@@ -77,7 +77,7 @@ func mustLoadConfig() Config {
 		BaseURL:                strings.TrimRight(env["BASE_URL"], "/"),
 		FrontendURL:            frontendURL,
 		RedisAddr:              env["REDIS_ADDR"],
-		RedisPassword:          env["REDIS_PASSWORD"],
+		RedisPassword:          os.Getenv("REDIS_PASSWORD"),
 		MessageEncryptionKey:   env["MESSAGE_ENCRYPTION_KEY"],
 		PayMongoSecretKey:      os.Getenv("PAYMONGO_SECRET_KEY"),
 		PayMongoWebhookSecret:  os.Getenv("PAYMONGO_WEBHOOK_SECRET"),
