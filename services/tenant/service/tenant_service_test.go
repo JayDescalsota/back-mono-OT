@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/uptrace/bun"
 
+	maildb "github.com/clinicmanager/services/mail/db"
 	"github.com/clinicmanager/services/tenant/db"
 	"github.com/clinicmanager/services/tenant/graph/model"
 	"github.com/clinicmanager/services/tenant/service"
@@ -100,18 +103,40 @@ func testInvite() *model.TenantInvite {
 	}
 }
 
-type mailCall struct {
-	to, subject, body string
+// fakeOutbox records enqueued mail rows and mimics the real repo's
+// transactional contract: in EnqueueAtomic the business write runs first, and
+// if the outbox insert fails nothing is kept (rollback).
+type fakeOutbox struct {
+	enqueued []*maildb.BunEmailOutbox
+	err      error
 }
 
-type fakeMailer struct {
-	sends []mailCall
-	err   error
+func (o *fakeOutbox) Enqueue(ctx context.Context, row *maildb.BunEmailOutbox) error {
+	if o.err != nil {
+		return o.err
+	}
+	o.enqueued = append(o.enqueued, row)
+	return nil
 }
 
-func (m *fakeMailer) Send(to, subject, body string) error {
-	m.sends = append(m.sends, mailCall{to: to, subject: subject, body: body})
-	return m.err
+func (o *fakeOutbox) EnqueueAtomic(ctx context.Context, row *maildb.BunEmailOutbox, write func(ctx context.Context, tx bun.Tx) error) error {
+	if o.err != nil {
+		return o.err
+	}
+	if err := write(ctx, bun.Tx{}); err != nil {
+		return err
+	}
+	o.enqueued = append(o.enqueued, row)
+	return nil
+}
+
+func (o *fakeOutbox) ClaimBatch(ctx context.Context, limit int) ([]*maildb.BunEmailOutbox, error) {
+	return nil, nil
+}
+func (o *fakeOutbox) MarkSent(ctx context.Context, ids []string) error         { return nil }
+func (o *fakeOutbox) Fail(ctx context.Context, id string, errMsg string) error { return nil }
+func (o *fakeOutbox) ReclaimStale(ctx context.Context, olderThan time.Duration) (int64, error) {
+	return 0, nil
 }
 
 type fakeAccounts struct {
@@ -289,6 +314,16 @@ func (f *fakeRepo) RefreshInvite(ctx context.Context, id string) (*model.TenantI
 	f.refreshed = append(f.refreshed, id)
 	return &model.TenantInvite{ID: id, Status: "pending"}, nil
 }
+func (f *fakeRepo) CreateInviteTx(ctx context.Context, tx bun.Tx, inv *db.BunTenantInvite) error {
+	return f.CreateInvite(ctx, inv)
+}
+func (f *fakeRepo) SetInviteTokenTx(ctx context.Context, tx bun.Tx, id, token string) error {
+	return f.SetInviteToken(ctx, id, token)
+}
+func (f *fakeRepo) RefreshInviteTx(ctx context.Context, tx bun.Tx, id string) error {
+	_, err := f.RefreshInvite(ctx, id)
+	return err
+}
 func (f *fakeRepo) FindAddressByID(ctx context.Context, id string) (*db.BunAddress, error) {
 	return nil, nil
 }
@@ -299,11 +334,11 @@ func (f *fakeRepo) UpdateAddress(ctx context.Context, id string, addr *db.BunAdd
 	return nil
 }
 
-func newSvc(f *fakeRepo) (*service.TenantService, *fakeMailer, *fakeAccounts) {
+func newSvc(f *fakeRepo) (*service.TenantService, *fakeOutbox, *fakeAccounts) {
 	svc := service.NewTenantService(f, nil)
-	m := &fakeMailer{}
+	m := &fakeOutbox{}
 	a := &fakeAccounts{creds: &service.UserCredentials{UserID: "u9", Token: "tok", RefreshToken: "rtok", Email: "new@clinic.com"}}
-	svc.Mailer = m
+	svc.MailOutbox = m
 	svc.UserAccounts = a
 	svc.FrontendURL = "http://front:4200"
 	return svc, m, a
@@ -523,14 +558,14 @@ func TestInviteCreatesPendingInviteAndSendsLink(t *testing.T) {
 	if f.upserted != nil {
 		t.Fatal("no assignment should exist before acceptance")
 	}
-	if len(m.sends) != 1 {
-		t.Fatalf("expected one invite email, got %d", len(m.sends))
+	if len(m.enqueued) != 1 {
+		t.Fatalf("expected one invite email, got %d", len(m.enqueued))
 	}
-	if m.sends[0].to != "new@clinic.com" {
-		t.Fatalf("email to wrong address: %q", m.sends[0].to)
+	if m.enqueued[0].ToAddr != "new@clinic.com" {
+		t.Fatalf("email to wrong address: %q", m.enqueued[0].ToAddr)
 	}
-	if !strings.Contains(m.sends[0].body, *f.created.Token) || !strings.Contains(m.sends[0].body, "/auth/accept-invite?token=") {
-		t.Fatalf("email body missing invite link: %q", m.sends[0].body)
+	if !strings.Contains(m.enqueued[0].Body, *f.created.Token) || !strings.Contains(m.enqueued[0].Body, "/auth/accept-invite?token=") {
+		t.Fatalf("email body missing invite link: %q", m.enqueued[0].Body)
 	}
 }
 
@@ -550,7 +585,7 @@ func TestInviteRefreshesExistingPending(t *testing.T) {
 	if f.created != nil {
 		t.Fatal("must not duplicate pending invites")
 	}
-	if len(m.sends) != 1 || !strings.Contains(m.sends[0].body, "tok-abc") {
+	if len(m.enqueued) != 1 || !strings.Contains(m.enqueued[0].Body, "tok-abc") {
 		t.Fatal("resent email must reuse the existing link token")
 	}
 }
@@ -565,7 +600,7 @@ func TestInviteBackfillsMissingToken(t *testing.T) {
 	if len(f.setTokens) != 1 || f.setTokens[0][0] != "inv1" || f.setTokens[0][1] == "" {
 		t.Fatalf("expected token backfill: %v", f.setTokens)
 	}
-	if len(m.sends) != 1 || !strings.Contains(m.sends[0].body, f.setTokens[0][1]) {
+	if len(m.enqueued) != 1 || !strings.Contains(m.enqueued[0].Body, f.setTokens[0][1]) {
 		t.Fatal("email must carry the backfilled token")
 	}
 }
@@ -589,15 +624,20 @@ func TestInviteRejectsForeignRole(t *testing.T) {
 	}
 }
 
-func TestInviteEmailFailureDoesNotFailInvite(t *testing.T) {
+func TestInviteOutboxFailureRollsBackInvite(t *testing.T) {
+	// The invite write and the outbox row are ONE transaction: if the mail
+	// obligation cannot be recorded, the invite must not persist either.
 	f := &fakeRepo{}
 	svc, m, _ := newSvc(f)
-	m.err = fmt.Errorf("smtp down")
-	if _, err := svc.InviteUser(context.Background(), "a@b.com", "b1", "r1"); err != nil {
-		t.Fatalf("mail failure must not fail the invite: %v", err)
+	m.err = fmt.Errorf("outbox down")
+	if _, err := svc.InviteUser(context.Background(), "a@b.com", "b1", "r1"); err == nil {
+		t.Fatal("expected error when the outbox cannot accept the mail row")
 	}
-	if f.created == nil {
-		t.Fatal("invite must persist even when email fails")
+	if f.created != nil {
+		t.Fatal("invite must roll back together with the outbox row")
+	}
+	if len(m.enqueued) != 0 {
+		t.Fatalf("no mail row may survive the failed write: %v", m.enqueued)
 	}
 }
 
@@ -659,7 +699,7 @@ func TestResendInvite(t *testing.T) {
 	if err != nil || inv.ID != "inv1" {
 		t.Fatalf("ResendInvite: %+v %v", inv, err)
 	}
-	if len(m.sends) != 1 || !strings.Contains(m.sends[0].body, "tok-abc") {
+	if len(m.enqueued) != 1 || !strings.Contains(m.enqueued[0].Body, "tok-abc") {
 		t.Fatal("resend must re-email the invite link")
 	}
 

@@ -10,6 +10,7 @@ import (
 
 	bookingrepo "github.com/clinicmanager/services/booking/repository"
 	bookingservice "github.com/clinicmanager/services/booking/service"
+	mailrepo "github.com/clinicmanager/services/mail/repository"
 	messagingrepo "github.com/clinicmanager/services/messaging/repository"
 	messagingservice "github.com/clinicmanager/services/messaging/service"
 	notificationrepo "github.com/clinicmanager/services/notification/repository"
@@ -47,6 +48,7 @@ type Repositories struct {
 	Payments      paymentrepo.PaymentRepository
 	Templates     *templaterepo.TemplateRepo
 	Notifications *notificationrepo.NotificationRepository
+	Mail          *mailrepo.OutboxRepo
 }
 
 // newRepositories builds one repository per domain on the shared DB pool.
@@ -63,6 +65,7 @@ func newRepositories(db *bun.DB) Repositories {
 		Payments:      paymentrepo.NewPaymentRepository(dbSet),
 		Templates:     templaterepo.NewTemplateRepo(dbSet),
 		Notifications: notificationrepo.NewNotificationRepository(dbSet),
+		Mail:          mailrepo.NewOutboxRepo(db),
 	}
 }
 
@@ -83,7 +86,7 @@ type Services struct {
 // newServices builds the business-logic layer on top of the repositories.
 // Constructor arguments are the service's collaborators — nothing else.
 func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Services {
-	auth := userservice.NewAuthService(repos.Users, cfg.JWTSecret, SMTPMailer{}, cfg.BaseURL, accessTokenTTL, refreshTokenTTL)
+	auth := userservice.NewAuthService(repos.Users, cfg.JWTSecret, repos.Mail, cfg.BaseURL, accessTokenTTL, refreshTokenTTL)
 	auth.FrontendURL = cfg.FrontendURL
 
 	paymentGateway := paymentservice.NewPayMongoGateway(
@@ -96,6 +99,7 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 	payments.CancelURL = cfg.PayMongoCancelURL
 
 	tenants := tenantservice.NewTenantService(repos.Tenants, redisClient)
+	tenants.MailOutbox = repos.Mail
 	templateAuthorization := func(ctx context.Context, action string) error {
 		scope := sharedCtx.FromContext(ctx)
 		if scope.UserID == "" || scope.TenantID == "" || scope.BranchID == "" {
@@ -323,7 +327,6 @@ func ageInYears(birth, now time.Time) int {
 // everything now lives in one process, they call each other directly — no
 // URLs, no network, nothing to misconfigure.
 func connectInviteFlow(cfg Config, services Services) {
-	services.Tenants.Mailer = SMTPMailer{}
 	services.Tenants.FrontendURL = cfg.FrontendURL
 	services.Tenants.UserAccounts = &inProcessAccounts{auth: services.Auth}
 

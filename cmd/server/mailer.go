@@ -6,8 +6,7 @@ import (
 
 // SMTPMailer sends real emails through the configured SMTP server.
 // It is a tiny struct (no fields) so it can be passed around by value.
-// Both the auth service (verification links) and the tenant service
-// (staff invites) share this one mailer.
+// The mail outbox worker uses it to deliver every queued email.
 type SMTPMailer struct{}
 
 // Send delivers one email. The SMTP settings come from the environment

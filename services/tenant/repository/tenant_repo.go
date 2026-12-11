@@ -55,6 +55,13 @@ type TenantRepository interface {
 	ListInvitesByBranch(ctx context.Context, branchID string) ([]*model.TenantInvite, error)
 	AcceptInvite(ctx context.Context, email, branchID string) error
 	RefreshInvite(ctx context.Context, id string) (*model.TenantInvite, error)
+	// Transactional variants of the invite writes. TenantService runs them
+	// together with a mail-outbox insert inside ONE transaction, so a
+	// committed invite can never be missing its email obligation (and vice
+	// versa). The tx is owned by the outbox repository (EnqueueAtomic).
+	CreateInviteTx(ctx context.Context, tx bun.Tx, inv *db.BunTenantInvite) error
+	SetInviteTokenTx(ctx context.Context, tx bun.Tx, id, token string) error
+	RefreshInviteTx(ctx context.Context, tx bun.Tx, id string) error
 	FindAddressByID(ctx context.Context, id string) (*db.BunAddress, error)
 	CreateAddress(ctx context.Context, addr *db.BunAddress) error
 	UpdateAddress(ctx context.Context, id string, addr *db.BunAddress) error
@@ -710,6 +717,35 @@ func (r *TenantRepo) InviteToken(ctx context.Context, id string) (string, error)
 func (r *TenantRepo) SetInviteToken(ctx context.Context, id, token string) error {
 	_, err := r.raw.NewUpdate().Table("tenant_invites").
 		Set("token = ?", token).
+		Set("updated_at = NOW()").
+		Where("id = ?", id).
+		Exec(ctx)
+	return err
+}
+
+// CreateInviteTx inserts the invite row on the caller's transaction.
+func (r *TenantRepo) CreateInviteTx(ctx context.Context, tx bun.Tx, inv *db.BunTenantInvite) error {
+	_, err := tx.NewInsert().Model(inv).Exec(ctx)
+	return err
+}
+
+// SetInviteTokenTx is SetInviteToken bound to the caller's transaction.
+func (r *TenantRepo) SetInviteTokenTx(ctx context.Context, tx bun.Tx, id, token string) error {
+	_, err := tx.NewUpdate().Table("tenant_invites").
+		Set("token = ?", token).
+		Set("updated_at = NOW()").
+		Where("id = ?", id).
+		Exec(ctx)
+	return err
+}
+
+// RefreshInviteTx extends the invite's expiry on the caller's transaction.
+// Unlike RefreshInvite it does not re-read the row; the caller re-reads
+// outside the transaction if it needs the refreshed values.
+func (r *TenantRepo) RefreshInviteTx(ctx context.Context, tx bun.Tx, id string) error {
+	_, err := tx.NewUpdate().Table("tenant_invites").
+		Set("status = 'pending'").
+		Set("expires_at = NOW() + INTERVAL '7 days'").
 		Set("updated_at = NOW()").
 		Where("id = ?", id).
 		Exec(ctx)

@@ -15,10 +15,11 @@ Usage: $0 {up|up-prod|down|down-prod|build|setup|migrate|migrate-prod|gqlgen} [o
 
 Commands:
   up          Start dev services via compose (Docker or Podman)
-  up-prod     Build and start the single-container production stack (.env.prod)
+  up-prod     Build and start the two-container production stack (.env.prod)
   down        Stop dev services via compose (Docker or Podman)
   down-prod   Stop the production stack
   build       Regenerate GraphQL, build Go binary, restart app container
+  build-prod  Build the production image only (does not start it)
   setup       Reset containers, run migrations, and start everything
   migrate     Run dev migrations only
   migrate-prod Apply migrations to the production database (.env.prod)
@@ -46,7 +47,7 @@ for arg in "$@"; do
 done
 
 case "$CMD" in
-  up|up-prod|down|down-prod|build|setup|migrate|migrate-prod|gqlgen) ;;
+  up|up-prod|down|down-prod|build|build-prod|setup|migrate|migrate-prod|gqlgen) ;;
   *) echo "Unknown command: $CMD" >&2; usage ;;
 esac
 
@@ -219,7 +220,7 @@ generate_gqlgen() {
 }
 
 case "$CMD" in
-  up|up-prod|down|down-prod|build|setup|migrate|migrate-prod)
+  up|up-prod|down|down-prod|build|build-prod|setup|migrate|migrate-prod)
     ensure_container_running
     ;;
 esac
@@ -247,6 +248,10 @@ case "$CMD" in
   up-prod)
     require_prod_env
     $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" up -d --build
+    ;;
+  build-prod)
+    require_prod_env
+    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" build app
     ;;
   down-prod)
     require_prod_env

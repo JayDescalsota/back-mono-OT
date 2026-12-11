@@ -8,11 +8,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	maildb "github.com/clinicmanager/services/mail/db"
+	mailrepo "github.com/clinicmanager/services/mail/repository"
 	"github.com/clinicmanager/services/tenant/db"
 	"github.com/clinicmanager/services/tenant/graph/model"
 	"github.com/clinicmanager/services/tenant/repository"
@@ -20,12 +21,8 @@ import (
 	sharedctx "github.com/clinicmanager/shared/context"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
+	"github.com/uptrace/bun"
 )
-
-// Mailer sends transactional email. Failures are logged, never fatal.
-type Mailer interface {
-	Send(to, subject, body string) error
-}
 
 // UserCredentials is the authenticated account backing an invite acceptance.
 type UserCredentials struct {
@@ -48,9 +45,10 @@ type TenantService struct {
 	tenantRepo repository.TenantRepository
 	Cache      *redis.Client
 
-	// Optional integrations, wired in main.go. Nil-safe: invite flows degrade
-	// to log-only email when Mailer is nil.
-	Mailer       Mailer
+	// Optional integrations, wired in main.go. Nil-safe: with no MailOutbox
+	// the invite flows persist invites without an email obligation (legacy
+	// wiring and unit tests).
+	MailOutbox   mailrepo.OutboxRepository
 	UserAccounts UserAccountClient
 	FrontendURL  string
 	UserSvcURL   string
@@ -76,25 +74,52 @@ func (s *TenantService) inviteLink(token string) string {
 	return base + "/auth/accept-invite?token=" + token
 }
 
-// sendInviteEmail delivers the invite link. A nil Mailer or send failure only
-// logs — the invite itself is already persisted and resendable from the UI.
-func (s *TenantService) sendInviteEmail(ctx context.Context, email, branchName, roleName, token string) {
-	if s.Mailer == nil {
-		log.Printf("invite email skipped (no mailer): to=%s branch=%s", email, branchName)
-		return
-	}
+// inviteMailContent builds the invite email's subject and body. It returns an
+// empty subject when no frontend URL is configured, because an invite email
+// without its link is useless — the caller then skips the outbox row.
+func (s *TenantService) inviteMailContent(branchName, roleName, token string) (subject, body string) {
 	link := s.inviteLink(token)
 	if link == "" {
-		log.Printf("invite email skipped (no frontend URL): to=%s", email)
-		return
+		return "", ""
 	}
-	subject := fmt.Sprintf("You're invited to join %s", branchName)
-	body := fmt.Sprintf("You've been invited to join %s as %s.\n\nCreate your account here:\n%s\n\nThis link expires in 7 days.", branchName, roleName, link)
-	if err := s.Mailer.Send(email, subject, body); err != nil {
-		log.Printf("failed to send invite email: to=%s err=%v", email, err)
-	} else {
-		log.Printf("invite email sent: to=%s branch=%s", email, branchName)
+	subject = fmt.Sprintf("You're invited to join %s", branchName)
+	body = fmt.Sprintf("You've been invited to join %s as %s.\n\nCreate your account here:\n%s\n\nThis link expires in 7 days.", branchName, roleName, link)
+	return subject, body
+}
+
+// writeInvite commits the invite change (create, or refresh with optional
+// token backfill) TOGETHER with its email obligation in one transaction via
+// the outbox: either both exist or neither does, so a persisted invite can
+// never be missing its mail. Delivery itself is the worker's job.
+//
+// When no MailOutbox is wired (or there is no link to send), it falls back to
+// the plain repo calls — the invite still persists, just without the durable
+// email guarantee.
+func (s *TenantService) writeInvite(ctx context.Context, email, refreshID, setTokenID, token string, inv *db.BunTenantInvite, subject, body string, refID *string) error {
+	write := func(ctx context.Context, tx bun.Tx) error {
+		if setTokenID != "" {
+			if err := s.tenantRepo.SetInviteTokenTx(ctx, tx, setTokenID, token); err != nil {
+				return err
+			}
+		}
+		if refreshID != "" {
+			return s.tenantRepo.RefreshInviteTx(ctx, tx, refreshID)
+		}
+		return s.tenantRepo.CreateInviteTx(ctx, tx, inv)
 	}
+	if s.MailOutbox == nil || subject == "" {
+		if setTokenID != "" {
+			if err := s.tenantRepo.SetInviteToken(ctx, setTokenID, token); err != nil {
+				return err
+			}
+		}
+		if refreshID != "" {
+			_, err := s.tenantRepo.RefreshInvite(ctx, refreshID)
+			return err
+		}
+		return s.tenantRepo.CreateInvite(ctx, inv)
+	}
+	return s.MailOutbox.EnqueueAtomic(ctx, maildb.NewOutboxRow(email, subject, body, maildb.KindInvite, refID), write)
 }
 
 // userAccounts returns the configured client or a default HTTP client.
@@ -585,29 +610,28 @@ func (s *TenantService) InviteUser(ctx context.Context, email, branchID, roleID 
 		return false, err
 	}
 	var token string
+	var inv *db.BunTenantInvite
+	setTokenID := ""
 	if pending != nil {
 		token, err = s.tenantRepo.InviteToken(ctx, pending.ID)
 		if err != nil {
 			return false, err
 		}
 		if token == "" {
+			// Legacy row without a token: backfill it inside the same
+			// transaction as the refresh below (see writeInvite).
 			token, err = newInviteToken()
 			if err != nil {
 				return false, err
 			}
-			if err := s.tenantRepo.SetInviteToken(ctx, pending.ID, token); err != nil {
-				return false, err
-			}
-		}
-		if _, err := s.tenantRepo.RefreshInvite(ctx, pending.ID); err != nil {
-			return false, err
+			setTokenID = pending.ID
 		}
 	} else {
 		token, err = newInviteToken()
 		if err != nil {
 			return false, err
 		}
-		inv := &db.BunTenantInvite{
+		inv = &db.BunTenantInvite{
 			ID:        uuid.NewString(),
 			Email:     email,
 			BranchID:  branchID,
@@ -618,11 +642,22 @@ func (s *TenantService) InviteUser(ctx context.Context, email, branchID, roleID 
 			InvitedBy: assignedBy,
 			ExpiresAt: time.Now().Add(7 * 24 * time.Hour),
 		}
-		if err := s.tenantRepo.CreateInvite(ctx, inv); err != nil {
-			return false, err
-		}
 	}
-	s.sendInviteEmail(ctx, email, branch.Name, role.Name, token)
+
+	// The invite change and its email obligation are ONE unit: both commit or
+	// neither does (writeInvite enqueues the mail via the outbox).
+	subject, body := s.inviteMailContent(branch.Name, role.Name, token)
+	refreshID := ""
+	var refID *string
+	if pending != nil {
+		refreshID = pending.ID
+		refID = &pending.ID
+	} else {
+		refID = &inv.ID
+	}
+	if err := s.writeInvite(ctx, email, refreshID, setTokenID, token, inv, subject, body, refID); err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -637,25 +672,25 @@ func (s *TenantService) ResendInvite(ctx context.Context, id string) (*model.Ten
 	if inv.Status == "accepted" {
 		return nil, fmt.Errorf("invite already accepted")
 	}
-	refreshed, err := s.tenantRepo.RefreshInvite(ctx, id)
-	if err != nil {
-		return nil, err
-	}
 	token, err := s.tenantRepo.InviteToken(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	setTokenID := ""
 	if token == "" {
 		token, err = newInviteToken()
 		if err != nil {
 			return nil, err
 		}
-		if err := s.tenantRepo.SetInviteToken(ctx, id, token); err != nil {
-			return nil, err
-		}
+		setTokenID = id
 	}
-	s.sendInviteEmail(ctx, inv.Email, inv.Branch.Name, inv.Role.Name, token)
-	return refreshed, nil
+	// Refresh and email obligation commit together (writeInvite enqueues the
+	// mail via the outbox); re-read afterwards for the refreshed row.
+	subject, body := s.inviteMailContent(inv.Branch.Name, inv.Role.Name, token)
+	if err := s.writeInvite(ctx, inv.Email, id, setTokenID, token, nil, subject, body, &inv.ID); err != nil {
+		return nil, err
+	}
+	return s.tenantRepo.FindInviteByID(ctx, id)
 }
 
 func (s *TenantService) InviteByToken(ctx context.Context, token string) (*model.TenantInvite, error) {

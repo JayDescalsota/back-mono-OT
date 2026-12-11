@@ -14,6 +14,10 @@ import (
 	// Embed the IANA timezone database so branch hours can be read in the
 	// branch's local time even on a minimal alpine container (no tzdata pkg).
 	_ "time/tzdata"
+
+	"context"
+
+	mailservice "github.com/clinicmanager/services/mail/service"
 )
 
 func main() {
@@ -37,9 +41,15 @@ func main() {
 	//    The old microservices did this over HTTP; here it is a function call.
 	connectInviteFlow(cfg, services)
 
-	// 6. Register routes, then wrap them in middleware (auth, limits, logs, CORS).
+	// 6. Start the mail outbox worker next to the HTTP server. It polls
+	//    email_outbox and delivers queued mail with retries until shutdown.
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	go mailservice.Run(workerCtx, repos.Mail, SMTPMailer{}, mailservice.DefaultPollInterval, mailservice.DefaultBatchSize)
+
+	// 7. Register routes, then wrap them in middleware (auth, limits, logs, CORS).
 	httpServer := newHTTPServer(cfg, services, redisClient)
 
-	// 7. Serve until Ctrl+C / SIGTERM, then shut down gracefully.
+	// 8. Serve until Ctrl+C / SIGTERM, then shut down gracefully.
 	runUntilShutdown(httpServer, cfg.Port)
 }

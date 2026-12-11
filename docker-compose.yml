@@ -58,6 +58,18 @@ services:
     ports:
       - "6379:6379"
 
+  # Local SMTP sink: the app's outbox worker delivers every queued email here,
+  # and the web UI (http://localhost:8025) lets you read them.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: clinic_mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPTANY: "1"
+      MP_UI_AUTH: ""
+
   app:
     build:
       context: .
@@ -76,6 +88,7 @@ services:
     depends_on:
       - db
       - redis
+      - mailpit
 
 volumes:
   postgres_data:

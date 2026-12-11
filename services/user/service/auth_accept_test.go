@@ -12,10 +12,6 @@ import (
 	"github.com/clinicmanager/services/user/service"
 )
 
-type stubMailer struct{}
-
-func (stubMailer) Send(to, subject, body string) error { return nil }
-
 // stubTenant serves tenant inviteByToken lookups: nil email => unknown token.
 func stubTenant(t *testing.T, email string) *httptest.Server {
 	t.Helper()
@@ -30,7 +26,7 @@ func stubTenant(t *testing.T, email string) *httptest.Server {
 }
 
 func acceptSvc(repo *mockRepo, tenantURL string) *service.AuthService {
-	svc := service.NewAuthService(repo, "test-secret", stubMailer{}, "http://front", 15*time.Minute, 7*24*time.Hour)
+	svc := service.NewAuthService(repo, "test-secret", &recordingOutbox{}, "http://front", 15*time.Minute, 7*24*time.Hour)
 	svc.TenantSvcURL = tenantURL
 	return svc
 }

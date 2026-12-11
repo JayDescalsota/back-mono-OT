@@ -1,8 +1,10 @@
 name: clinic-prod
 
-# Single-container production stack:
+# Two-container production stack:
 #   - app: monolith + Redis on loopback (see docker-entrypoint-prod.sh)
-#   - Postgres is external (managed); set DB_URL in .env.prod
+#   - db:  Postgres for the app, on the internal network (never exposed)
+# To use a managed Postgres instead, point DB_URL in .env.prod at it and
+# start only the app service (docker compose -f docker-compose.prod.yml up -d app).
 services:
   app:
     build:
@@ -22,6 +24,9 @@ services:
       - "${APP_PORT:-4000}:4000"
     volumes:
       - redis_data:/var/lib/redis
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:4000/health >/dev/null || exit 1"]
       interval: 30s
@@ -34,5 +39,27 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  db:
+    image: postgres:17-alpine
+    container_name: clinic_db_prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-1}
+      POSTGRES_DB: ${POSTGRES_DB:-clinic}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-clinic} >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   redis_data:
+  postgres_data:

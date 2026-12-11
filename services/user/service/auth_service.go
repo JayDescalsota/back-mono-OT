@@ -6,12 +6,15 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	maildb "github.com/clinicmanager/services/mail/db"
+	mailrepo "github.com/clinicmanager/services/mail/repository"
 	"github.com/clinicmanager/services/user/models"
 	"github.com/clinicmanager/services/user/repository"
 	"github.com/clinicmanager/shared/logger"
@@ -37,14 +40,10 @@ const (
 	superAdminRefreshTokenTTL = 24 * time.Hour
 )
 
-type Mailer interface {
-	Send(to, subject, body string) error
-}
-
 type AuthService struct {
 	userRepo        repository.UserRepository
 	jwtSecret       string
-	mailer          Mailer
+	mailOutbox      mailrepo.OutboxRepository
 	baseURL         string
 	accessTokenTTL  time.Duration
 	refreshTokenTTL time.Duration
@@ -217,15 +216,35 @@ func (s *AuthService) AcceptInvite(ctx context.Context, token, name, password st
 	return s.issueTokens(ctx, user)
 }
 
-func NewAuthService(userRepo repository.UserRepository, jwtSecret string, mailer Mailer, baseURL string, accessTokenTTL, refreshTokenTTL time.Duration) *AuthService {
+func NewAuthService(userRepo repository.UserRepository, jwtSecret string, mailOutbox mailrepo.OutboxRepository, baseURL string, accessTokenTTL, refreshTokenTTL time.Duration) *AuthService {
 	return &AuthService{
 		userRepo:        userRepo,
 		jwtSecret:       jwtSecret,
-		mailer:          mailer,
+		mailOutbox:      mailOutbox,
 		baseURL:         baseURL,
 		accessTokenTTL:  accessTokenTTL,
 		refreshTokenTTL: refreshTokenTTL,
 	}
+}
+
+// queueMail records an email obligation in the outbox. Delivery, retries and
+// dead-lettering belong to the worker from that point on — but the enqueue
+// itself is part of the request's contract: if the obligation cannot be
+// recorded, the caller must fail, so a successful mutation never means
+// "email sent" while no email exists to send.
+//
+// A nil outbox (legacy wiring / unit tests) keeps the old best-effort
+// behavior: warn and continue.
+func (s *AuthService) queueMail(ctx context.Context, to, subject, body, kind string, refID *string) error {
+	if s.mailOutbox == nil {
+		logger.Warn(ctx, "mail outbox not wired; email not queued", "to", to, "kind", kind)
+		return nil
+	}
+	if err := s.mailOutbox.Enqueue(ctx, maildb.NewOutboxRow(to, subject, body, kind, refID)); err != nil {
+		logger.Error(ctx, "failed to enqueue email", "error", err, "to", to, "kind", kind)
+		return fmt.Errorf("failed to queue %s email: %w", kind, err)
+	}
+	return nil
 }
 
 func (s *AuthService) Register(ctx context.Context, email, password string) (*AuthPayload, error) {
@@ -258,9 +277,8 @@ func (s *AuthService) Register(ctx context.Context, email, password string) (*Au
 	}
 
 	validationLink := s.baseURL + "/verify?token=" + validationToken
-	err = s.mailer.Send(email, "Verify your email", "Please verify your email by clicking the following link: "+validationLink)
-	if err != nil {
-		logger.Warn(ctx, "failed to send validation email", "error", err, "email", email)
+	if err := s.queueMail(ctx, email, "Verify your email", "Please verify your email by clicking the following link: "+validationLink, maildb.KindVerifyEmail, &user.ID); err != nil {
+		return nil, response.Internal("Account created but the verification email could not be queued", err.Error())
 	}
 
 	appRoleNames, err := s.getAppRoleNames(ctx, user.ID)
@@ -519,9 +537,8 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 	}
 
 	resetLink := s.frontendBase() + "/auth/reset-password?token=" + resetToken
-	err = s.mailer.Send(email, "Reset your password", "Reset your password by clicking the following link: "+resetLink)
-	if err != nil {
-		logger.Warn(ctx, "failed to send password reset email", "error", err, "email", email)
+	if err := s.queueMail(ctx, email, "Reset your password", "Reset your password by clicking the following link: "+resetLink, maildb.KindResetPassword, &user.ID); err != nil {
+		return response.Internal("Password reset token created but the reset email could not be queued", err.Error())
 	}
 
 	return nil
@@ -585,8 +602,8 @@ func (s *AuthService) SendSetupInvite(ctx context.Context, userID string) error 
 
 	setupLink := s.frontendBase() + "/auth/reset-password?token=" + setupToken
 	body := "Your clinic account is ready. Set your password and activate your account here (link expires in 1 hour): " + setupLink
-	if err := s.mailer.Send(user.Email, "Set up your clinic account", body); err != nil {
-		logger.Warn(ctx, "failed to send setup invite email", "error", err, "email", user.Email)
+	if err := s.queueMail(ctx, user.Email, "Set up your clinic account", body, maildb.KindAccountSetup, &user.ID); err != nil {
+		return response.Internal("Setup link created but the setup email could not be queued", err.Error())
 	}
 	return nil
 }
