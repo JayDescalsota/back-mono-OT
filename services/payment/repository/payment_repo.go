@@ -235,7 +235,7 @@ func (r *paymentRepository) ListLedger(ctx context.Context, walletID string, lim
 	var out []*db.BunPaymentLedger
 	q := r.tenantdb.NewSelect(ctx, &out).
 		Where("wallet_id = ?", walletID).
-		Order("b.created_at DESC")
+		Order("created_at DESC")
 	if limit > 0 {
 		q = q.Limit(limit)
 	}
@@ -280,7 +280,7 @@ func (r *paymentRepository) ListBillsByPatient(ctx context.Context, tenantID, br
 	var out []*db.BunPaymentBill
 	q := r.tenantdb.NewSelect(ctx, &out).
 		Where("tenant_id = ? AND branch_id = ? AND patient_id = ?", tenantID, branchID, patientID).
-		Order("b.created_at DESC")
+		Order("created_at DESC")
 	if limit > 0 {
 		q = q.Limit(limit)
 	}
