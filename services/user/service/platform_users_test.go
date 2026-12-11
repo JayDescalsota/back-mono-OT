@@ -37,7 +37,7 @@ func platformUser(id, email string) *models.User {
 }
 
 func newPlatformSvc(f *fakeUserRepo, callerID string) *service.UserService {
-	return service.NewUserService(f, func(ctx context.Context) string { return callerID }, nil)
+	return service.NewUserService(f, func(ctx context.Context) string { return callerID }, nil, nil)
 }
 
 func (f *fakeUserRepo) FindUserByID(ctx context.Context, id string) (*models.User, error) {

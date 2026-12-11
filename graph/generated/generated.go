@@ -853,6 +853,7 @@ type ComplexityRoot struct {
 
 	UserProfile struct {
 		Address                  func(childComplexity int) int
+		Avatar                   func(childComplexity int) int
 		DateOfBirth              func(childComplexity int) int
 		EmergencyContactName     func(childComplexity int) int
 		EmergencyContactPhone    func(childComplexity int) int
@@ -5882,6 +5883,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UserProfile.Address(childComplexity), true
+	case "UserProfile.avatar":
+		if e.ComplexityRoot.UserProfile.Avatar == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserProfile.Avatar(childComplexity), true
 	case "UserProfile.dateOfBirth":
 		if e.ComplexityRoot.UserProfile.DateOfBirth == nil {
 			break
@@ -6188,6 +6195,7 @@ type UserProfile {
   userId: ID!
   firstName: String!
   lastName: String
+  avatar: String
   middleName: String
   suffix: String
   title: String
@@ -6233,6 +6241,7 @@ input UserProfileInput {
   userId: ID
   firstName: String!
   lastName: String
+  avatar: String
   middleName: String
   suffix: String
   title: String
@@ -8583,6 +8592,8 @@ func (ec *executionContext) childFields_UserProfile(ctx context.Context, field g
 		return ec.fieldContext_UserProfile_firstName(ctx, field)
 	case "lastName":
 		return ec.fieldContext_UserProfile_lastName(ctx, field)
+	case "avatar":
+		return ec.fieldContext_UserProfile_avatar(ctx, field)
 	case "middleName":
 		return ec.fieldContext_UserProfile_middleName(ctx, field)
 	case "suffix":
@@ -30250,6 +30261,29 @@ func (ec *executionContext) fieldContext_UserProfile_lastName(_ context.Context,
 	return graphql.NewScalarFieldContext("UserProfile", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _UserProfile_avatar(ctx context.Context, field graphql.CollectedField, obj *model.UserProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UserProfile_avatar(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Avatar, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_UserProfile_avatar(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UserProfile", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _UserProfile_middleName(ctx context.Context, field graphql.CollectedField, obj *model.UserProfile) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -34541,7 +34575,7 @@ func (ec *executionContext) unmarshalInputUserProfileInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"userId", "firstName", "lastName", "middleName", "suffix", "title", "phone", "mobile", "dateOfBirth", "gender", "addressId", "timezone", "preferredLanguage", "emergencyContactName", "emergencyContactPhone", "emergencyContactRelation", "notes"}
+	fieldsInOrder := [...]string{"userId", "firstName", "lastName", "avatar", "middleName", "suffix", "title", "phone", "mobile", "dateOfBirth", "gender", "addressId", "timezone", "preferredLanguage", "emergencyContactName", "emergencyContactPhone", "emergencyContactRelation", "notes"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -34569,6 +34603,13 @@ func (ec *executionContext) unmarshalInputUserProfileInput(ctx context.Context, 
 				return it, err
 			}
 			it.LastName = data
+		case "avatar":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("avatar"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Avatar = data
 		case "middleName":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("middleName"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -43932,6 +43973,11 @@ func (ec *executionContext) _UserProfile(ctx context.Context, sel ast.SelectionS
 			}
 		case "lastName":
 			out.Values[i] = ec._UserProfile_lastName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "avatar":
+			out.Values[i] = ec._UserProfile_avatar(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

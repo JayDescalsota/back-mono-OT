@@ -85,6 +85,8 @@ services:
       IN_DOCKER: "true"
     volumes:
       - ./.env:/app/.env
+      # Service-account key for avatar storage (GCS), see gcs/README.md.
+      - ./gcs:/app/gcs:ro
     depends_on:
       - db
       - redis

@@ -12,6 +12,7 @@ type UserProfile struct {
 	UserID                   string     `bun:"user_id,pk"`
 	FirstName                string     `bun:"first_name,notnull"`
 	LastName                 *string    `bun:"last_name"`
+	Avatar                   *string    `bun:"avatar"`
 	MiddleName               *string    `bun:"middle_name"`
 	Suffix                   *string    `bun:"suffix"`
 	Title                    *string    `bun:"title"`

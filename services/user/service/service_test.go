@@ -20,6 +20,7 @@ type mockRepo struct {
 	findByEmailFn   func(ctx context.Context, email string) (*models.User, error)
 	registerFn      func(ctx context.Context, email, password, validationToken string) (*models.User, error)
 	validatedIDs    []string
+	profile         *models.UserProfile
 	upsertedProfile *models.UserProfile
 
 	findByResetTokenFn func(ctx context.Context, token string) (*models.User, error)
@@ -127,7 +128,7 @@ func (m *mockRepo) UpdateUser(ctx context.Context, id string, isActive bool) err
 	return nil
 }
 func (m *mockRepo) FindProfileByUserID(ctx context.Context, userID string) (*models.UserProfile, error) {
-	return nil, nil
+	return m.profile, nil
 }
 func (m *mockRepo) UpsertProfile(ctx context.Context, profile *models.UserProfile) error {
 	m.upsertedProfile = profile
@@ -167,7 +168,7 @@ func TestGetMe_Success(t *testing.T) {
 	mock.findByIDFn = func(_ context.Context, uid string) (*models.User, error) {
 		return userStub(uid, "alice@test.com"), nil
 	}
-	svc := service.NewUserService(mock, currentUser(id), nil)
+	svc := service.NewUserService(mock, currentUser(id), nil, nil)
 
 	user, err := svc.GetMe(context.Background())
 	if err != nil {
@@ -179,7 +180,7 @@ func TestGetMe_Success(t *testing.T) {
 }
 
 func TestGetMe_EmptyID(t *testing.T) {
-	svc := service.NewUserService(defaultMock(), currentUser(""), nil)
+	svc := service.NewUserService(defaultMock(), currentUser(""), nil, nil)
 	_, err := svc.GetMe(context.Background())
 	if err == nil {
 		t.Fatal("expected unauthorized error")
@@ -188,7 +189,7 @@ func TestGetMe_EmptyID(t *testing.T) {
 
 func TestGetMe_NotFound(t *testing.T) {
 	mock := defaultMock()
-	svc := service.NewUserService(mock, currentUser(uuid.New().String()), nil)
+	svc := service.NewUserService(mock, currentUser(uuid.New().String()), nil, nil)
 	_, err := svc.GetMe(context.Background())
 	if err == nil {
 		t.Fatal("expected not found error")
@@ -200,7 +201,7 @@ func TestGetMe_RepoError(t *testing.T) {
 	mock.findByIDFn = func(_ context.Context, _ string) (*models.User, error) {
 		return nil, errors.New("db error")
 	}
-	svc := service.NewUserService(mock, currentUser(uuid.New().String()), nil)
+	svc := service.NewUserService(mock, currentUser(uuid.New().String()), nil, nil)
 	_, err := svc.GetMe(context.Background())
 	if err == nil {
 		t.Fatal("expected error")
@@ -209,7 +210,7 @@ func TestGetMe_RepoError(t *testing.T) {
 
 func TestGetUserByID_NotAuthenticated(t *testing.T) {
 	mock := defaultMock()
-	svc := service.NewUserService(mock, currentUser(""), nil)
+	svc := service.NewUserService(mock, currentUser(""), nil, nil)
 	_, err := svc.GetUserByID(context.Background(), uuid.New().String())
 	if err == nil {
 		t.Fatal("expected unauthorized error")
@@ -241,7 +242,7 @@ func TestGetUserByID_SuperAdmin(t *testing.T) {
 		return false, nil
 	}
 
-	svc := service.NewUserService(mock, currentUser(myID), nil)
+	svc := service.NewUserService(mock, currentUser(myID), nil, nil)
 	user, err := svc.GetUserByID(context.Background(), targetID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -270,7 +271,7 @@ func TestGetUserByID_AuthenticatedUser(t *testing.T) {
 		return false, nil
 	}
 
-	svc := service.NewUserService(mock, currentUser(myID), nil)
+	svc := service.NewUserService(mock, currentUser(myID), nil, nil)
 	user, err := svc.GetUserByID(context.Background(), targetID)
 	if err != nil {
 		t.Fatalf("expected authenticated user to read user, got error: %v", err)
@@ -283,7 +284,7 @@ func TestGetUserByID_AuthenticatedUser(t *testing.T) {
 func TestGetUserByID_CurrentUserNotFound(t *testing.T) {
 	mock := defaultMock()
 	mock.findByIDFn = func(_ context.Context, _ string) (*models.User, error) { return nil, nil }
-	svc := service.NewUserService(mock, currentUser(uuid.New().String()), nil)
+	svc := service.NewUserService(mock, currentUser(uuid.New().String()), nil, nil)
 	_, err := svc.GetUserByID(context.Background(), uuid.New().String())
 	if err == nil {
 		t.Fatal("expected unauthorized error")

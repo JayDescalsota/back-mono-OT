@@ -24,6 +24,9 @@ services:
       - "${APP_PORT:-4000}:4000"
     volumes:
       - redis_data:/var/lib/redis
+      # Google service-account key for avatar storage (see gcs/README.md).
+      # The directory always exists; the key file is optional at runtime.
+      - ./gcs:/app/gcs:ro
     depends_on:
       db:
         condition: service_healthy

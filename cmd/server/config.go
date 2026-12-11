@@ -43,6 +43,14 @@ type Config struct {
 	// URLs (useful with a tunnel in dev); default to FRONTEND_URL + paths.
 	PayMongoSuccessURL string
 	PayMongoCancelURL  string
+
+	// GCSSAKeyFile is the path (inside the container) to the Google
+	// service-account JSON key used for avatar storage. With it and
+	// GCSAvatarBucket set, avatars are uploaded to a Cloud Storage bucket
+	// and served from its public object URLs; without them, avatars are
+	// stored inline as data URLs (dev default).
+	GCSSAKeyFile    string
+	GCSAvatarBucket string
 }
 
 // requiredKeys lists env vars with no safe default. If any is missing we
@@ -54,6 +62,8 @@ var requiredKeys = []string{
 	"BASE_URL",
 	"REDIS_ADDR",
 	"MESSAGE_ENCRYPTION_KEY",
+	"GCS_SA_KEY_FILE",
+	"GCS_AVATAR_BUCKET",
 }
 
 // mustLoadConfig reads the environment and stops the process when a
@@ -84,6 +94,8 @@ func mustLoadConfig() Config {
 		PayMongoPaymentMethods: splitCSV(os.Getenv("PAYMONGO_PAYMENT_METHODS")),
 		PayMongoSuccessURL:     os.Getenv("PAYMONGO_SUCCESS_URL"),
 		PayMongoCancelURL:      os.Getenv("PAYMONGO_CANCEL_URL"),
+		GCSSAKeyFile:           os.Getenv("GCS_SA_KEY_FILE"),
+		GCSAvatarBucket:        os.Getenv("GCS_AVATAR_BUCKET"),
 	}
 }
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -27,6 +28,8 @@ import (
 	userservice "github.com/clinicmanager/services/user/service"
 	sharedCtx "github.com/clinicmanager/shared/context"
 	sharedDB "github.com/clinicmanager/shared/db"
+	"github.com/clinicmanager/shared/gcs"
+	"github.com/clinicmanager/shared/logger"
 )
 
 // Token lifetimes for auth sessions. Short access tokens limit damage if
@@ -293,9 +296,18 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 		return &templateservice.PatientContext{Sex: patient.Gender, Age: &age}, nil
 	}
 
+	// Avatar storage: Google Cloud Storage. Required — the app refuses to
+	// boot without a working client (photos have no inline fallback).
+	client, err := gcs.New(cfg.GCSSAKeyFile, cfg.GCSAvatarBucket)
+	if err != nil {
+		logger.Error(context.Background(), "gcs avatar storage unavailable — refusing to start", "error", err.Error())
+		os.Exit(1)
+	}
+	var avatarStore userservice.AvatarUploader = client
+
 	return Services{
 		Auth:          auth,
-		Users:         userservice.NewUserService(repos.Users, sharedCtx.UserIDFromCtx, redisClient),
+		Users:         userservice.NewUserService(repos.Users, sharedCtx.UserIDFromCtx, redisClient, avatarStore),
 		Tenants:       tenants,
 		Patients:      patients,
 		Bookings:      bookings,

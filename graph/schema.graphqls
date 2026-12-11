@@ -38,6 +38,7 @@ type UserProfile {
   userId: ID!
   firstName: String!
   lastName: String
+  avatar: String
   middleName: String
   suffix: String
   title: String
@@ -83,6 +84,7 @@ input UserProfileInput {
   userId: ID
   firstName: String!
   lastName: String
+  avatar: String
   middleName: String
   suffix: String
   title: String

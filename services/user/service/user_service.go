@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -21,10 +22,13 @@ type UserService struct {
 	userRepo    repository.UserRepository
 	currentUser CurrentUserFn
 	Cache       *redis.Client
+	// Avatars uploads photos to object storage (Google Cloud Storage).
+	// Always set by wiring — a nil value makes photo saves fail loud.
+	Avatars AvatarUploader
 }
 
-func NewUserService(userRepo repository.UserRepository, currentUser CurrentUserFn, cacheClient *redis.Client) *UserService {
-	return &UserService{userRepo: userRepo, currentUser: currentUser, Cache: cacheClient}
+func NewUserService(userRepo repository.UserRepository, currentUser CurrentUserFn, cacheClient *redis.Client, avatars AvatarUploader) *UserService {
+	return &UserService{userRepo: userRepo, currentUser: currentUser, Cache: cacheClient, Avatars: avatars}
 }
 
 func (s *UserService) cacheGet(ctx context.Context, key string, dest interface{}) (bool, error) {
@@ -237,6 +241,40 @@ func (s *UserService) UpsertProfile(ctx context.Context, userID string, input mo
 	if input.Suffix != nil {
 		profile.Suffix = input.Suffix
 	}
+	switch {
+	case input.Avatar == nil:
+		// Avatar omitted (e.g. an admin saving other fields): keep the
+		// current photo instead of wiping it.
+		if existing, err := s.userRepo.FindProfileByUserID(ctx, userID); err == nil && existing != nil {
+			profile.Avatar = existing.Avatar
+		}
+	case isDataURL(*input.Avatar):
+		data, err := decodeDataURL(*input.Avatar)
+		if err != nil {
+			return nil, fmt.Errorf("invalid avatar image: %w", err)
+		}
+		if s.Avatars == nil {
+			// No object store configured — photos have no inline fallback.
+			return nil, fmt.Errorf("avatar storage is not configured")
+		}
+		old := ""
+		if existing, err := s.userRepo.FindProfileByUserID(ctx, userID); err == nil && existing != nil && existing.Avatar != nil {
+			old = *existing.Avatar
+		}
+		url, err := s.Avatars.UploadAvatar(ctx, data, "avatar-"+userID+".jpg")
+		if err != nil {
+			return nil, err
+		}
+		if old != "" {
+			// Best-effort: drop the replaced photo from the bucket.
+			_ = s.Avatars.Delete(ctx, old)
+		}
+		profile.Avatar = &url
+	default:
+		// "" clears the photo; a plain URL (e.g. an existing bucket link)
+		// passes through untouched.
+		profile.Avatar = input.Avatar
+	}
 	if input.Title != nil {
 		profile.Title = input.Title
 	}
@@ -328,6 +366,7 @@ func toProfileModel(p *models.UserProfile) *model.UserProfile {
 		UserID:                   p.UserID,
 		FirstName:                p.FirstName,
 		LastName:                 p.LastName,
+		Avatar:                   p.Avatar,
 		MiddleName:               p.MiddleName,
 		Suffix:                   p.Suffix,
 		Title:                    p.Title,

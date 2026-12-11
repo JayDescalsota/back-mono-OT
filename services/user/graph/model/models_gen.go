@@ -70,6 +70,7 @@ type UserProfile struct {
 	UserID                   string   `json:"userId"`
 	FirstName                string   `json:"firstName"`
 	LastName                 *string  `json:"lastName,omitempty"`
+	Avatar                   *string  `json:"avatar,omitempty"`
 	MiddleName               *string  `json:"middleName,omitempty"`
 	Suffix                   *string  `json:"suffix,omitempty"`
 	Title                    *string  `json:"title,omitempty"`
@@ -90,6 +91,7 @@ type UserProfileInput struct {
 	UserID                   *string `json:"userId,omitempty"`
 	FirstName                string  `json:"firstName"`
 	LastName                 *string `json:"lastName,omitempty"`
+	Avatar                   *string `json:"avatar,omitempty"`
 	MiddleName               *string `json:"middleName,omitempty"`
 	Suffix                   *string `json:"suffix,omitempty"`
 	Title                    *string `json:"title,omitempty"`
