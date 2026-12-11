@@ -63,8 +63,17 @@ func (f *fakeUserRepo) FindUserAppRoles(ctx context.Context, userID string) ([]*
 func (f *fakeUserRepo) GetAppRoleByID(ctx context.Context, id int) (*models.AppRole, error) {
 	return nil, nil
 }
-func (f *fakeUserRepo) FindAllUsers(ctx context.Context) ([]*models.User, error) {
-	return f.users, nil
+func (f *fakeUserRepo) FindAllUsers(ctx context.Context, includeInactive bool) ([]*models.User, error) {
+	if includeInactive {
+		return f.users, nil
+	}
+	out := make([]*models.User, 0, len(f.users))
+	for _, u := range f.users {
+		if u.IsActive {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 func (f *fakeUserRepo) FindUsersByIDs(ctx context.Context, ids []string) ([]*models.User, error) {
 	return nil, nil

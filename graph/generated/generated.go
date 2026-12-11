@@ -720,7 +720,7 @@ type ComplexityRoot struct {
 		ThreadsByParticipant             func(childComplexity int, participantID *string) int
 		User                             func(childComplexity int, id string) int
 		UserPublicKey                    func(childComplexity int, userID string) int
-		Users                            func(childComplexity int, ids []string) int
+		Users                            func(childComplexity int, ids []string, includeInactive *bool) int
 	}
 
 	ScheduleException struct {
@@ -1114,7 +1114,7 @@ type PractitionerSpecialHoursResolver interface {
 type QueryResolver interface {
 	MeUser(ctx context.Context) (*model.User, error)
 	User(ctx context.Context, id string) (*model.User, error)
-	Users(ctx context.Context, ids []string) ([]*model.User, error)
+	Users(ctx context.Context, ids []string, includeInactive *bool) ([]*model.User, error)
 	MeTenant(ctx context.Context) (*model.User, error)
 	Tenant(ctx context.Context, id string) (*db2.BunTenant, error)
 	Branch(ctx context.Context, id string) (*db2.BunBranch, error)
@@ -5293,7 +5293,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Users(childComplexity, args["ids"].([]string)), true
+		return e.ComplexityRoot.Query.Users(childComplexity, args["ids"].([]string), args["includeInactive"].(*bool)), true
 
 	case "ScheduleException.branch_id":
 		if e.ComplexityRoot.ScheduleException.BranchID == nil {
@@ -6516,6 +6516,7 @@ input GuardianUpdateInput {
   phone: String
   notes: String
   addressId: ID
+  isActive: Boolean
 }
 
 type PatientGuardianRelationship {
@@ -7203,7 +7204,7 @@ input UpgradeFormSubmissionInput {
 type Query {
   meUser: User!
   user(id: ID!): User
-  users(ids: [ID!]): [User!]!
+  users(ids: [ID!], includeInactive: Boolean = false): [User!]!
   meTenant: User!
   tenant(id: ID!): Tenant
   branch(id: ID!): Branch
@@ -11715,6 +11716,14 @@ func (ec *executionContext) field_Query_users_args(ctx context.Context, rawArgs 
 		return nil, err
 	}
 	args["ids"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "includeInactive",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["includeInactive"] = arg1
 	return args, nil
 }
 
@@ -24864,7 +24873,7 @@ func (ec *executionContext) _Query_users(ctx context.Context, field graphql.Coll
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Users(ctx, fc.Args["ids"].([]string))
+			return ec.Resolvers.Query().Users(ctx, fc.Args["ids"].([]string), fc.Args["includeInactive"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.User) graphql.Marshaler {
@@ -32956,7 +32965,7 @@ func (ec *executionContext) unmarshalInputGuardianUpdateInput(ctx context.Contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"firstName", "lastName", "gender", "email", "phone", "notes", "addressId"}
+	fieldsInOrder := [...]string{"firstName", "lastName", "gender", "email", "phone", "notes", "addressId", "isActive"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -33012,6 +33021,13 @@ func (ec *executionContext) unmarshalInputGuardianUpdateInput(ctx context.Contex
 				return it, err
 			}
 			it.AddressID = data
+		case "isActive":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isActive"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsActive = data
 		}
 	}
 	return it, nil

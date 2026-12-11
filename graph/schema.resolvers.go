@@ -27,6 +27,7 @@ import (
 	db2 "github.com/clinicmanager/services/tenant/db"
 	usermodel "github.com/clinicmanager/services/user/graph/model"
 	sharedctx "github.com/clinicmanager/shared/context"
+	"github.com/google/uuid"
 )
 
 // ScheduledStart is the resolver for the scheduled_start field.
@@ -394,6 +395,7 @@ func (r *mutationResolver) UpsertProfile(ctx context.Context, input model.UserPr
 func (r *mutationResolver) CreateTenantAddress(ctx context.Context, input model.AddressInput) (*db2.BunAddress, error) {
 	ct := sharedctx.FromContext(ctx)
 	addr := tenantAddressFromInput(input)
+	addr.ID = uuid.NewString()
 	if ct.UserID != "" {
 		addr.CreatedBy = &ct.UserID
 		addr.UpdatedBy = &ct.UserID
@@ -1377,8 +1379,8 @@ func (r *queryResolver) User(ctx context.Context, id string) (*model.User, error
 }
 
 // Users is the resolver for the users field.
-func (r *queryResolver) Users(ctx context.Context, ids []string) ([]*model.User, error) {
-	list, err := r.UserService.ListUsers(ctx, ids)
+func (r *queryResolver) Users(ctx context.Context, ids []string, includeInactive *bool) ([]*model.User, error) {
+	list, err := r.UserService.ListUsers(ctx, ids, includeInactive != nil && *includeInactive)
 	if err != nil {
 		return nil, err
 	}
@@ -1792,7 +1794,7 @@ func (r *queryResolver) PlatformUsers(ctx context.Context, search *string, appRo
 	if err := r.Resolver.requirePlatformAdmin(ctx); err != nil {
 		return nil, err
 	}
-	svcUsers, err := r.UserService.ListUsers(ctx, nil)
+	svcUsers, err := r.UserService.ListUsers(ctx, nil, false)
 	if err != nil {
 		return nil, err
 	}

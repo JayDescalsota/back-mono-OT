@@ -388,6 +388,12 @@ func (s *PatientService) UpdateGuardian(ctx context.Context, id string, input mo
 	if input.Notes != nil {
 		existing.Notes = input.Notes
 	}
+	if input.IsActive != nil {
+		existing.IsActive = *input.IsActive
+	}
+	if input.AddressID != nil {
+		existing.AddressID = input.AddressID
+	}
 
 	if err := s.PatientRepository.UpdateGuardian(ctx, existing); err != nil {
 		return nil, err

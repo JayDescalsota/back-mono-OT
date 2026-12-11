@@ -366,6 +366,7 @@ input GuardianUpdateInput {
   phone: String
   notes: String
   addressId: ID
+  isActive: Boolean
 }
 
 type PatientGuardianRelationship {
@@ -1053,7 +1054,7 @@ input UpgradeFormSubmissionInput {
 type Query {
   meUser: User!
   user(id: ID!): User
-  users(ids: [ID!]): [User!]!
+  users(ids: [ID!], includeInactive: Boolean = false): [User!]!
   meTenant: User!
   tenant(id: ID!): Tenant
   branch(id: ID!): Branch

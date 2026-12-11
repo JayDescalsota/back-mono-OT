@@ -76,7 +76,7 @@ func (s *UserService) hasAppRole(ctx context.Context, userID, roleName string) (
 // countSuperAdmins counts accounts holding the super_admin role. Platform
 // user lists stay small, so a scan is fine and avoids a custom query.
 func (s *UserService) countSuperAdmins(ctx context.Context) (int, error) {
-	users, err := s.userRepo.FindAllUsers(ctx)
+	users, err := s.userRepo.FindAllUsers(ctx, false)
 	if err != nil {
 		return 0, err
 	}

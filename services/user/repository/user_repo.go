@@ -33,7 +33,7 @@ type UserRepository interface {
 	HasAppRole(ctx context.Context, userID, roleName string) (bool, error)
 	FindUserAppRoles(ctx context.Context, userID string) ([]*models.AppRole, error)
 	GetAppRoleByID(ctx context.Context, id int) (*models.AppRole, error)
-	FindAllUsers(ctx context.Context) ([]*models.User, error)
+	FindAllUsers(ctx context.Context, includeInactive bool) ([]*models.User, error)
 	FindUsersByIDs(ctx context.Context, ids []string) ([]*models.User, error)
 	FindAllAppRoles(ctx context.Context) ([]*models.AppRole, error)
 	CreateUser(ctx context.Context, email, password string) (*models.User, error)
@@ -297,14 +297,16 @@ func (r *UserRepo) GetAppRoleByID(ctx context.Context, id int) (*models.AppRole,
 	return role, nil
 }
 
-func (r *UserRepo) FindAllUsers(ctx context.Context) ([]*models.User, error) {
+func (r *UserRepo) FindAllUsers(ctx context.Context, includeInactive bool) ([]*models.User, error) {
 	var users []*models.User
 	query := `SELECT DISTINCT u.id, u.email, u.password_hash, u.is_active, u.is_validated,
 		u.validated_at, u.validation_token, u.password_reset_at, u.password_reset_token,
 		u.password_reset_expires_at, u.last_login, u.created_at, u.updated_at,
 		u.created_by, u.updated_by, u.created_action, u.updated_action
-		FROM users AS u
-		WHERE u.is_active = true`
+		FROM users AS u`
+	if !includeInactive {
+		query += " WHERE u.is_active = true"
+	}
 	args := []interface{}{}
 	query += " ORDER BY u.created_at DESC"
 	err := r.alldb.Raw().NewRaw(query, args...).Scan(ctx, &users)

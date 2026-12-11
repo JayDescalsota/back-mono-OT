@@ -167,13 +167,13 @@ func (s *UserService) FindUserByID(ctx context.Context, id string) (*model.User,
 	return result, nil
 }
 
-func (s *UserService) ListUsers(ctx context.Context, ids []string) ([]*model.User, error) {
+func (s *UserService) ListUsers(ctx context.Context, ids []string, includeInactive bool) ([]*model.User, error) {
 	var users []*models.User
 	var err error
 	if len(ids) > 0 {
 		users, err = s.userRepo.FindUsersByIDs(ctx, ids)
 	} else {
-		users, err = s.userRepo.FindAllUsers(ctx)
+		users, err = s.userRepo.FindAllUsers(ctx, includeInactive)
 	}
 	if err != nil {
 		return nil, err

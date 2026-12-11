@@ -240,6 +240,7 @@ type GuardianUpdateInput struct {
 	Phone     *string `json:"phone,omitempty"`
 	Notes     *string `json:"notes,omitempty"`
 	AddressID *string `json:"addressId,omitempty"`
+	IsActive  *bool   `json:"isActive,omitempty"`
 }
 
 type MessageInput struct {

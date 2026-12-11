@@ -108,7 +108,7 @@ func (m *mockRepo) FindUserAppRoles(ctx context.Context, userID string) ([]*mode
 func (m *mockRepo) GetAppRoleByID(ctx context.Context, id int) (*models.AppRole, error) {
 	return nil, nil
 }
-func (m *mockRepo) FindAllUsers(ctx context.Context) ([]*models.User, error) {
+func (m *mockRepo) FindAllUsers(ctx context.Context, includeInactive bool) ([]*models.User, error) {
 	return nil, nil
 }
 func (m *mockRepo) FindAllAppRoles(ctx context.Context) ([]*models.AppRole, error) {
