@@ -341,22 +341,27 @@ func (r *mutationResolver) UpgradeFormSubmission(ctx context.Context, input mode
 
 // CreateUser is the resolver for the createUser field.
 func (r *mutationResolver) CreateUser(ctx context.Context, input model.CreateUserInput) (*model.User, error) {
-	user, err := r.UserService.CreateStaffUser(ctx, input.Email, input.Password)
-	if err != nil {
-		return nil, err
-	}
-	if input.Profile != nil {
-		svcInput := mustToSvc[usermodel.UserProfileInput](*input.Profile)
-		if _, err := r.UserService.UpsertProfile(ctx, user.ID, svcInput); err != nil {
-			return nil, err
-		}
-		updated, err := r.UserService.FindUserByID(ctx, user.ID)
+	var user *model.User
+	err := r.resolverLogger.Wrap(ctx, "createUser", func() error {
+		u, err := r.UserService.CreateStaffUser(ctx, input.Email, input.Password)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		user = updated
-	}
-	return r.userFromSvc(ctx, user)
+		if input.Profile != nil {
+			svcInput := mustToSvc[usermodel.UserProfileInput](*input.Profile)
+			if _, err := r.UserService.UpsertProfile(ctx, u.ID, svcInput); err != nil {
+				return err
+			}
+			updated, err := r.UserService.FindUserByID(ctx, u.ID)
+			if err != nil {
+				return err
+			}
+			u = updated
+		}
+		user, _ = r.userFromSvc(ctx, u)
+		return nil
+	})
+	return user, err
 }
 
 // UpdateUser is the resolver for the updateUser field.
@@ -370,25 +375,30 @@ func (r *mutationResolver) UpdateUser(ctx context.Context, id string, input mode
 
 // UpsertProfile is the resolver for the upsertProfile field.
 func (r *mutationResolver) UpsertProfile(ctx context.Context, input model.UserProfileInput) (*model.UserProfile, error) {
-	userID := r.UserService.GetCurrentUserID(ctx)
-	if input.UserID != nil && *input.UserID != "" {
-		userID = *input.UserID
-	}
-	svcInput := mustToSvc[usermodel.UserProfileInput](input)
-	updated, err := r.UserService.UpsertProfile(ctx, userID, svcInput)
-	if err != nil {
-		return nil, err
-	}
-	out, err := fromSvc[*model.UserProfile](updated)
-	if err != nil {
-		return nil, err
-	}
-	if out.Address != nil && out.Address.ID != "" {
-		if full, err := r.TenantService.GetAddressByID(ctx, out.Address.ID); err == nil && full != nil {
-			out.Address = full
+	var out *model.UserProfile
+	err := r.resolverLogger.Wrap(ctx, "upsertProfile", func() error {
+		userID := r.UserService.GetCurrentUserID(ctx)
+		if input.UserID != nil && *input.UserID != "" {
+			userID = *input.UserID
 		}
-	}
-	return out, nil
+		svcInput := mustToSvc[usermodel.UserProfileInput](input)
+		updated, err := r.UserService.UpsertProfile(ctx, userID, svcInput)
+		if err != nil {
+			return err
+		}
+		result, e := fromSvc[*model.UserProfile](updated)
+		if e != nil {
+			return e
+		}
+		if result.Address != nil && result.Address.ID != "" {
+			if full, err := r.TenantService.GetAddressByID(ctx, result.Address.ID); err == nil && full != nil {
+				result.Address = full
+			}
+		}
+		out = result
+		return nil
+	})
+	return out, err
 }
 
 // CreateTenantAddress is the resolver for the createTenantAddress field.
@@ -636,12 +646,30 @@ func (r *mutationResolver) SendAccountInvite(ctx context.Context, userID string)
 
 // CreatePatient is the resolver for the createPatient field.
 func (r *mutationResolver) CreatePatient(ctx context.Context, input model.PatientInput) (*db1.BunPatients, error) {
-	return r.Resolver.PatientService.CreatePatient(ctx, mustToSvc[patientmodel.PatientInput](input))
+	var out *db1.BunPatients
+	err := r.resolverLogger.Wrap(ctx, "createPatient", func() error {
+		result, e := r.Resolver.PatientService.CreatePatient(ctx, mustToSvc[patientmodel.PatientInput](input))
+		if e != nil {
+			return e
+		}
+		out = result
+		return nil
+	})
+	return out, err
 }
 
 // UpdatePatient is the resolver for the updatePatient field.
 func (r *mutationResolver) UpdatePatient(ctx context.Context, id string, input model.PatientUpdateInput) (*db1.BunPatients, error) {
-	return r.Resolver.PatientService.UpdatePatient(ctx, id, mustToSvc[patientmodel.PatientUpdateInput](input))
+	var out *db1.BunPatients
+	err := r.resolverLogger.Wrap(ctx, "updatePatient", func() error {
+		result, e := r.Resolver.PatientService.UpdatePatient(ctx, id, mustToSvc[patientmodel.PatientUpdateInput](input))
+		if e != nil {
+			return e
+		}
+		out = result
+		return nil
+	})
+	return out, err
 }
 
 // AddPatientVital is the resolver for the addPatientVital field.
@@ -686,12 +714,30 @@ func (r *mutationResolver) UpdatePatientAddress(ctx context.Context, id string, 
 
 // DeletePatient is the resolver for the deletePatient field.
 func (r *mutationResolver) DeletePatient(ctx context.Context, id string) (*db1.BunPatients, error) {
-	return r.Resolver.PatientService.DeletePatient(ctx, id)
+	var out *db1.BunPatients
+	err := r.resolverLogger.Wrap(ctx, "deletePatient", func() error {
+		result, e := r.Resolver.PatientService.DeletePatient(ctx, id)
+		if e != nil {
+			return e
+		}
+		out = result
+		return nil
+	})
+	return out, err
 }
 
 // InactivatePatient is the resolver for the inactivatePatient field.
 func (r *mutationResolver) InactivatePatient(ctx context.Context, id string) (*db1.BunPatients, error) {
-	return r.Resolver.PatientService.InactivatePatient(ctx, id)
+	var out *db1.BunPatients
+	err := r.resolverLogger.Wrap(ctx, "inactivatePatient", func() error {
+		result, e := r.Resolver.PatientService.InactivatePatient(ctx, id)
+		if e != nil {
+			return e
+		}
+		out = result
+		return nil
+	})
+	return out, err
 }
 
 // ReactivatePatient is the resolver for the reactivatePatient field.
@@ -854,36 +900,55 @@ func (r *mutationResolver) UpdateSlotStatus(ctx context.Context, id string, stat
 
 // CreateAppointment is the resolver for the createAppointment field.
 func (r *mutationResolver) CreateAppointment(ctx context.Context, input model.AppointmentInput) (*db.BunAppointment, error) {
-	appointment, err := r.BookingService.CreateAppointment(ctx, mustToSvc[bookingmodel.AppointmentInput](input))
-	if err != nil {
-		return nil, err
+	var out *db.BunAppointment
+	err := r.resolverLogger.Wrap(ctx, "createAppointment", func() error {
+		appt, e := r.BookingService.CreateAppointment(ctx, mustToSvc[bookingmodel.AppointmentInput](input))
+		if e != nil {
+			return e
+		}
+		out = appt
+		return nil
+	})
+	if err == nil && out != nil {
+		r.notifyNewAppointment(ctx, out)
 	}
-	r.notifyNewAppointment(ctx, appointment)
-	return appointment, nil
+	return out, err
 }
 
 // UpdateAppointment is the resolver for the updateAppointment field.
 func (r *mutationResolver) UpdateAppointment(ctx context.Context, id string, input model.AppointmentUpdateInput) (*db.BunAppointment, error) {
-	appointment, err := r.BookingService.UpdateAppointment(ctx, id, mustToSvc[bookingmodel.AppointmentUpdateInput](input))
-	if err != nil {
-		return nil, err
-	}
-	if input.PractitionerID != nil {
-		r.notifyAppointment(ctx, appointment, notificationservice.ActionAssigned, "Appointment assigned to you", func(_ *db.BunAppointment, when string) string {
+	var out *db.BunAppointment
+	err := r.resolverLogger.Wrap(ctx, "updateAppointment", func() error {
+		result, e := r.BookingService.UpdateAppointment(ctx, id, mustToSvc[bookingmodel.AppointmentUpdateInput](input))
+		if e != nil {
+			return e
+		}
+		out = result
+		return nil
+	})
+	if err == nil && out != nil && input.PractitionerID != nil {
+		r.notifyAppointment(ctx, out, notificationservice.ActionAssigned, "Appointment assigned to you", func(_ *db.BunAppointment, when string) string {
 			return "You were assigned an appointment on " + when + "."
 		})
 	}
-	return appointment, nil
+	return out, err
 }
 
 // ConfirmAppointment is the resolver for the confirmAppointment field.
 func (r *mutationResolver) ConfirmAppointment(ctx context.Context, id string) (*db.BunAppointment, error) {
-	appointment, err := r.BookingService.ConfirmAppointment(ctx, id)
-	if err != nil {
-		return nil, err
+	var out *db.BunAppointment
+	err := r.resolverLogger.Wrap(ctx, "confirmAppointment", func() error {
+		result, e := r.BookingService.ConfirmAppointment(ctx, id)
+		if e != nil {
+			return e
+		}
+		out = result
+		return nil
+	})
+	if err == nil && out != nil {
+		r.notifyConfirmedAppointment(ctx, out)
 	}
-	r.notifyConfirmedAppointment(ctx, appointment)
-	return appointment, nil
+	return out, err
 }
 
 // StartAppointment is the resolver for the startAppointment field.
@@ -898,22 +963,36 @@ func (r *mutationResolver) CompleteAppointment(ctx context.Context, id string) (
 
 // CancelAppointment is the resolver for the cancelAppointment field.
 func (r *mutationResolver) CancelAppointment(ctx context.Context, id string, input model.CancelAppointmentInput) (*db.BunAppointment, error) {
-	appointment, err := r.BookingService.CancelAppointment(ctx, id, input.Reason)
-	if err != nil {
-		return nil, err
+	var out *db.BunAppointment
+	err := r.resolverLogger.Wrap(ctx, "cancelAppointment", func() error {
+		result, e := r.BookingService.CancelAppointment(ctx, id, input.Reason)
+		if e != nil {
+			return e
+		}
+		out = result
+		return nil
+	})
+	if err == nil && out != nil {
+		r.notifyCancelledAppointment(ctx, out)
 	}
-	r.notifyCancelledAppointment(ctx, appointment)
-	return appointment, nil
+	return out, err
 }
 
 // RescheduleAppointment is the resolver for the rescheduleAppointment field.
 func (r *mutationResolver) RescheduleAppointment(ctx context.Context, id string, input model.RescheduleAppointmentInput) (*db.BunAppointment, error) {
-	appointment, err := r.BookingService.RescheduleAppointment(ctx, id, mustToSvc[bookingmodel.RescheduleAppointmentInput](input))
-	if err != nil {
-		return nil, err
+	var out *db.BunAppointment
+	err := r.resolverLogger.Wrap(ctx, "rescheduleAppointment", func() error {
+		result, e := r.BookingService.RescheduleAppointment(ctx, id, mustToSvc[bookingmodel.RescheduleAppointmentInput](input))
+		if e != nil {
+			return e
+		}
+		out = result
+		return nil
+	})
+	if err == nil && out != nil {
+		r.notifyRescheduledAppointment(ctx, out)
 	}
-	r.notifyRescheduledAppointment(ctx, appointment)
-	return appointment, nil
+	return out, err
 }
 
 // SetAppointmentGoals is the resolver for the setAppointmentGoals field.
@@ -995,51 +1074,66 @@ func (r *mutationResolver) RegisterPublicKey(ctx context.Context, publicKey stri
 
 // CreatePaymentTopUp is the resolver for the createPaymentTopUp field.
 func (r *mutationResolver) CreatePaymentTopUp(ctx context.Context, patientID string, amountCents int, appointmentID *string) (*model.TopUpResult, error) {
-	tc := sharedctx.FromContext(ctx)
-	topUp, checkoutURL, err := r.PaymentService.CreateTopUp(ctx, paymentservice.TopUpInput{
-		TenantID:      tc.TenantID,
-		BranchID:      tc.BranchID,
-		PatientID:     patientID,
-		AmountCents:   amountCents,
-		AppointmentID: appointmentID,
+	var out *model.TopUpResult
+	err := r.resolverLogger.Wrap(ctx, "createPaymentTopUp", func() error {
+		tc := sharedctx.FromContext(ctx)
+		topUp, checkoutURL, e := r.PaymentService.CreateTopUp(ctx, paymentservice.TopUpInput{
+			TenantID:      tc.TenantID,
+			BranchID:      tc.BranchID,
+			PatientID:     patientID,
+			AmountCents:   amountCents,
+			AppointmentID: appointmentID,
+		})
+		if e != nil {
+			return e
+		}
+		out = &model.TopUpResult{
+			TopUpID:     topUp.ID,
+			CheckoutURL: checkoutURL,
+			AmountCents: topUp.AmountCents,
+			Status:      topUp.Status,
+		}
+		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &model.TopUpResult{
-		TopUpID:     topUp.ID,
-		CheckoutURL: checkoutURL,
-		AmountCents: topUp.AmountCents,
-		Status:      topUp.Status,
-	}, nil
+	return out, err
 }
 
 // PayBillWithCredit is the resolver for the payBillWithCredit field.
 func (r *mutationResolver) PayBillWithCredit(ctx context.Context, billID string) (*model.PaymentBill, error) {
-	tc := sharedctx.FromContext(ctx)
-	bill, err := r.PaymentService.PayBillWithCredit(ctx, tc.TenantID, tc.BranchID, billID)
-	if err != nil {
-		return nil, err
-	}
-	out := toBillModel(bill)
-	if name, err := r.PaymentService.PatientName(ctx, bill.PatientID); err == nil {
-		out.PatientName = name
-	}
-	return out, nil
+	var out *model.PaymentBill
+	err := r.resolverLogger.Wrap(ctx, "payBillWithCredit", func() error {
+		tc := sharedctx.FromContext(ctx)
+		bill, e := r.PaymentService.PayBillWithCredit(ctx, tc.TenantID, tc.BranchID, billID)
+		if e != nil {
+			return e
+		}
+		result := toBillModel(bill)
+		if name, nerr := r.PaymentService.PatientName(ctx, bill.PatientID); nerr == nil {
+			result.PatientName = name
+		}
+		out = result
+		return nil
+	})
+	return out, err
 }
 
 // PayBillWithCash is the resolver for the payBillWithCash field.
 func (r *mutationResolver) PayBillWithCash(ctx context.Context, billID string) (*model.PaymentBill, error) {
-	tc := sharedctx.FromContext(ctx)
-	bill, err := r.PaymentService.PayBillWithCash(ctx, tc.TenantID, tc.BranchID, billID)
-	if err != nil {
-		return nil, err
-	}
-	out := toBillModel(bill)
-	if name, err := r.PaymentService.PatientName(ctx, bill.PatientID); err == nil {
-		out.PatientName = name
-	}
-	return out, nil
+	var out *model.PaymentBill
+	err := r.resolverLogger.Wrap(ctx, "payBillWithCash", func() error {
+		tc := sharedctx.FromContext(ctx)
+		bill, e := r.PaymentService.PayBillWithCash(ctx, tc.TenantID, tc.BranchID, billID)
+		if e != nil {
+			return e
+		}
+		result := toBillModel(bill)
+		if name, nerr := r.PaymentService.PatientName(ctx, bill.PatientID); nerr == nil {
+			result.PatientName = name
+		}
+		out = result
+		return nil
+	})
+	return out, err
 }
 
 // CreateAppointmentType is the resolver for the createAppointmentType field.

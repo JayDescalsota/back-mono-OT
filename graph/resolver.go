@@ -9,6 +9,9 @@ import (
 	templateservice "github.com/clinicmanager/services/template/service"
 	tenantservice "github.com/clinicmanager/services/tenant/service"
 	userservice "github.com/clinicmanager/services/user/service"
+
+	"github.com/clinicmanager/shared/logbuf"
+	"github.com/clinicmanager/shared/resolverlog"
 )
 
 // Resolver holds all domain services for the monolith single executable schema.
@@ -22,6 +25,7 @@ type Resolver struct {
 	PaymentService      *paymentservice.PaymentService
 	TemplateService     *templateservice.TemplateService
 	NotificationService *notificationservice.NotificationService
+	resolverLogger      *resolverlog.Logger
 }
 
 func NewResolver(
@@ -34,6 +38,7 @@ func NewResolver(
 	payment *paymentservice.PaymentService,
 	template *templateservice.TemplateService,
 	notification *notificationservice.NotificationService,
+	ring *logbuf.Ring,
 ) *Resolver {
 	return &Resolver{
 		AuthService:         auth,
@@ -45,5 +50,6 @@ func NewResolver(
 		PaymentService:      payment,
 		TemplateService:     template,
 		NotificationService: notification,
+		resolverLogger:      resolverlog.New(ring),
 	}
 }

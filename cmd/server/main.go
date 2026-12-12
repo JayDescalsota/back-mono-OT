@@ -17,6 +17,7 @@ import (
 
 	"context"
 
+	"github.com/clinicmanager/services/audit/repository"
 	mailservice "github.com/clinicmanager/services/mail/service"
 )
 
@@ -47,8 +48,14 @@ func main() {
 	defer stopWorker()
 	go mailservice.Run(workerCtx, repos.Mail, SMTPMailer{}, mailservice.DefaultPollInterval, mailservice.DefaultBatchSize)
 
-	// 7. Register routes, then wrap them in middleware (auth, limits, logs, CORS).
-	httpServer := newHTTPServer(cfg, services, redisClient)
+	// 7. Create the audit log outbox — async batched writes for mutation
+	//    audit logs. It runs a background goroutine that flushes every 2 s
+	//    or 50 rows, whichever comes first.
+	auditOutbox := repository.NewOutbox(db)
+	defer auditOutbox.Close()
+
+	// 8. Register routes, then wrap them in middleware (auth, limits, logs, CORS).
+	httpServer := newHTTPServer(cfg, services, redisClient, auditOutbox)
 
 	// 8. Serve until Ctrl+C / SIGTERM, then shut down gracefully.
 	runUntilShutdown(httpServer, cfg.Port)

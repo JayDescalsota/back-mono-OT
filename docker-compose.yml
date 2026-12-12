@@ -50,6 +50,11 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    command: >
+      postgres
+        -c log_min_duration_statement=200
+        -c log_line_prefix='%t [%p] [%l] user=%u db=%d '
+        -c log_destination=stderr
 
   redis:
     image: redis:8-alpine

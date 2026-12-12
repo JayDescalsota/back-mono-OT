@@ -15,8 +15,10 @@ import (
 
 	"github.com/clinicmanager/graph"
 	"github.com/clinicmanager/graph/generated"
+	"github.com/clinicmanager/services/audit/repository"
 	gwratelimit "github.com/clinicmanager/services/gateway/middleware"
 	sharedCtx "github.com/clinicmanager/shared/context"
+	"github.com/clinicmanager/shared/logbuf"
 	"github.com/clinicmanager/shared/logger"
 	"github.com/clinicmanager/shared/middleware"
 )
@@ -24,11 +26,20 @@ import (
 // newHTTPServer registers every route, then wraps them in middleware.
 // Read the wrapping bottom-up: the LAST wrapper listed is the FIRST to run.
 //
-//	withCORS → recovery → logging → rate limit → auth context → routes
+//	withCORS → recovery → rate limit → auth context → enriched logging → audit → routes
 //
-// So a request passes CORS preflight, then crash protection, then logging,
-// then abuse protection, then (optional) login detection, then your handler.
-func newHTTPServer(cfg Config, services Services, redisClient *redis.Client) *http.Server {
+// So a request passes CORS preflight, crash protection, abuse protection,
+// login detection (JWT → userId in context and x-user-id header), enriched
+// logging (ring buffer), then audit logging (async DB), then the handler.
+//
+// Auth MUST run before audit and logging: both read x-user-id from the
+// request header, which withAuthContext sets. Tenant runs last so the
+// context is populated with the full four values (tenant/branch/user/app).
+func newHTTPServer(cfg Config, services Services, redisClient *redis.Client, auditOutbox *repository.Outbox) *http.Server {
+	// In-memory log buffer for the /debug/logs endpoint.
+	// Holds ~2000 entries — enough to cover several minutes of traffic.
+	ring := logbuf.New(2000)
+
 	mux := http.NewServeMux()
 
 	// Liveness probe. Load balancers and docker healthchecks hit this.
@@ -37,9 +48,21 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client) *ht
 		w.Write([]byte("OK"))
 	})
 
-	// The whole GraphQL API (all domains). The Tenant wrapper reads the
-	// x-tenant-id / x-branch-id headers into the request context so every
-	// resolver knows which clinic the caller belongs to.
+	// Debug log viewer: reads the last N entries from the ring buffer.
+	// Authenticated via JWT (same token as the frontend sends).
+	mux.Handle("GET /debug/logs", withAuthContext(
+		http.HandlerFunc(middleware.DebugLogsHandler(ring)),
+		cfg.JWTSecret,
+	))
+
+	// Admin activity log viewer: paginated queries against user_activity_logs.
+	// Authenticated via JWT.
+	mux.Handle("GET /admin/activity", withAuthContext(
+		http.HandlerFunc(adminActivityHandler(auditOutbox, ring)),
+		cfg.JWTSecret,
+	))
+
+	// The whole GraphQL API (all domains).
 	resolver := graph.NewResolver(
 		services.Auth,
 		services.Users,
@@ -50,23 +73,22 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client) *ht
 		services.Payments,
 		services.Templates,
 		services.Notifications,
+		ring,
 	)
 	graphqlServer := handler.NewDefaultServer(generated.NewExecutableSchema(generated.Config{Resolvers: resolver}))
-	mux.Handle("/graphql", sharedCtx.Tenant(graphqlServer))
+	mux.Handle("/graphql", graphqlServer)
 
 	// Auth REST endpoints (no login needed — this is HOW you log in).
-	// The Tenant wrapper is included so signup/invite calls can also carry
-	// tenant headers when the frontend has them.
-	mux.Handle("POST /register", sharedCtx.Tenant(registerHandler(services.Auth)))
-	mux.Handle("POST /login", sharedCtx.Tenant(loginHandler(services.Auth)))
-	mux.Handle("POST /invite-accept", sharedCtx.Tenant(acceptInviteHandler(services.Auth)))
-	mux.Handle("GET /verify", sharedCtx.Tenant(verifyHandler(services.Auth)))
-	mux.Handle("POST /change-password", sharedCtx.Tenant(changePasswordHandler(services.Auth)))
-	mux.Handle("POST /logout", sharedCtx.Tenant(logoutHandler(services.Auth)))
-	mux.Handle("POST /logout-all", sharedCtx.Tenant(logoutAllHandler(services.Auth)))
-	mux.Handle("POST /refresh-token", sharedCtx.Tenant(refreshTokenHandler(services.Auth)))
-	mux.Handle("POST /forgot-password", sharedCtx.Tenant(forgotPasswordHandler(services.Auth)))
-	mux.Handle("POST /reset-password", sharedCtx.Tenant(resetPasswordHandler(services.Auth)))
+	mux.Handle("POST /register", registerHandler(services.Auth))
+	mux.Handle("POST /login", loginHandler(services.Auth))
+	mux.Handle("POST /invite-accept", acceptInviteHandler(services.Auth))
+	mux.Handle("GET /verify", verifyHandler(services.Auth))
+	mux.Handle("POST /change-password", changePasswordHandler(services.Auth))
+	mux.Handle("POST /logout", logoutHandler(services.Auth))
+	mux.Handle("POST /logout-all", logoutAllHandler(services.Auth))
+	mux.Handle("POST /refresh-token", refreshTokenHandler(services.Auth))
+	mux.Handle("POST /forgot-password", forgotPasswordHandler(services.Auth))
+	mux.Handle("POST /reset-password", resetPasswordHandler(services.Auth))
 
 	// PayMongo webhooks. PayMongo cannot log in, so this route is public but
 	// every delivery is signature-verified inside the payment service before
@@ -85,10 +107,22 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client) *ht
 		notificationSSEHandler(w, r, redisClient)
 	})
 
-	var app http.Handler = mux
+	// Wrap the entire mux with the Tenant middleware so it reads x-tenant-id,
+	// x-branch-id, x-user-id, x-app-id from headers and populates the request
+	// context. This MUST come after withAuthContext (which sets x-user-id from
+	// the JWT) so the context has all four values set.
+	muxHandler := sharedCtx.Tenant(mux)
+
+	// Chain (outermost → innermost):
+	//   CORS → Recovery → RateLimiter → AuthContext → EnrichedLogging → Audit → Tenant → mux
+	// Audit and logging read x-user-id from the header, so both must execute
+	// AFTER withAuthContext — meaning withAuthContext must WRAP them, not
+	// be wrapped by them.
+	var app http.Handler = muxHandler
+	app = middleware.AuditMiddleware(auditOutbox, ring)(app)
+	app = middleware.EnrichedLoggingMiddleware(ring)(app)
 	app = withAuthContext(app, cfg.JWTSecret)
 	app = gwratelimit.NewRateLimiter(100, time.Minute).Limit(app)
-	app = middleware.LoggingMiddleware(app)
 	app = middleware.RecoveryMiddleware(app)
 	app = withCORS(app)
 

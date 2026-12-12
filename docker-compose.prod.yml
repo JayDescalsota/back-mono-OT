@@ -46,12 +46,23 @@ services:
     image: postgres:17-alpine
     container_name: clinic_db_prod
     restart: unless-stopped
+    ports:
+      - "${DB_PORT:-5432}:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-1}
       POSTGRES_DB: ${POSTGRES_DB:-clinic}
+      # Slow query log: anything over 500 ms is recorded to stdout.
+      # grep "duration:" in docker logs clinic_db_prod to see them.
+      PGLOG_STATEMENT: "ddl"
+      PG_MIN_MESSAGES: "LOG"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    command: >
+      postgres
+        -c log_min_duration_statement=500
+        -c log_line_prefix='%t [%p] [%l] user=%u db=%d app=%a '
+        -c log_destination=stderr
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-clinic} >/dev/null || exit 1"]
       interval: 5s
