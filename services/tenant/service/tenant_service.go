@@ -769,6 +769,19 @@ func (s *TenantService) UpdateAssignment(ctx context.Context, id, roleID string)
 }
 
 func (s *TenantService) SetAssignmentActive(ctx context.Context, id string, isActive bool) (*model.TenantUserAssignment, error) {
+	current, err := s.tenantRepo.FindAssignmentByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if current == nil {
+		return nil, fmt.Errorf("assignment not found")
+	}
+	// Nobody may deactivate/reactivate their own branch assignment — the
+	// user-management toggle must not lock out the caller's own account.
+	// Empty caller (unit tests, internal callers) skips the check.
+	if caller := sharedctx.UserIDFromCtx(ctx); caller != "" && strings.EqualFold(caller, current.UserID) {
+		return nil, fmt.Errorf("you cannot change your own assignment status")
+	}
 	if err := s.tenantRepo.SetAssignmentActive(ctx, id, isActive); err != nil {
 		return nil, err
 	}

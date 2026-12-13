@@ -14,6 +14,7 @@ import (
 	"github.com/clinicmanager/services/tenant/db"
 	"github.com/clinicmanager/services/tenant/graph/model"
 	"github.com/clinicmanager/services/tenant/service"
+	sharedctx "github.com/clinicmanager/shared/context"
 )
 
 // fakeRepo implements repository.TenantRepository with per-test hooks.
@@ -755,6 +756,49 @@ func TestSetAssignmentActive(t *testing.T) {
 		t.Fatalf("SetAssignmentActive: %+v %v", updated, err)
 	}
 	if f.activated == nil || f.activated.id != "a1" || f.activated.isActive {
+		t.Fatalf("activation not persisted: %+v", f.activated)
+	}
+}
+
+// TestSetAssignmentActive_SelfBlocked asserts a user cannot deactivate (or
+// reactivate) their own branch assignment — the user-management toggle must
+// never lock out the caller's own account. The repo write must not happen.
+func TestSetAssignmentActive_SelfBlocked(t *testing.T) {
+	selfID := uuid.New().String()
+	own := testAssignment()
+	own.ID = "own-1"
+	own.UserID = selfID
+	f := &fakeRepo{assignment: own}
+	svc, _, _ := newSvc(f)
+
+	ctx := sharedctx.SetUserID(context.Background(), selfID)
+	for _, active := range []bool{false, true} {
+		if _, err := svc.SetAssignmentActive(ctx, "own-1", active); err == nil {
+			t.Fatalf("expected error when toggling own assignment isActive=%v", active)
+		} else if !strings.Contains(err.Error(), "own assignment") {
+			t.Fatalf("expected self-block error, got: %v", err)
+		}
+	}
+	if f.activated != nil {
+		t.Fatalf("repo SetAssignmentActive called for own assignment: %+v", f.activated)
+	}
+}
+
+// TestSetAssignmentActive_OtherUserAllowed asserts toggling someone else's
+// assignment still works when the caller is authenticated.
+func TestSetAssignmentActive_OtherUserAllowed(t *testing.T) {
+	other := testAssignment()
+	other.ID = "other-1"
+	other.UserID = uuid.New().String()
+	f := &fakeRepo{assignment: other}
+	svc, _, _ := newSvc(f)
+
+	ctx := sharedctx.SetUserID(context.Background(), uuid.New().String())
+	updated, err := svc.SetAssignmentActive(ctx, "other-1", false)
+	if err != nil || updated == nil {
+		t.Fatalf("SetAssignmentActive: %+v %v", updated, err)
+	}
+	if f.activated == nil || f.activated.id != "other-1" || f.activated.isActive {
 		t.Fatalf("activation not persisted: %+v", f.activated)
 	}
 }
