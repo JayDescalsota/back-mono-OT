@@ -104,10 +104,13 @@ func TestListTenantsSearchAndPaging(t *testing.T) {
 }
 
 func TestCreateBranchSeedsDefaults(t *testing.T) {
-	f := &fakeRepo{tenantByID: testTenant()}
+	f := &fakeRepo{
+		tenantByID: testTenant(),
+		appByName:  &db.BunApp{ID: "a0000000-0001-4000-8000-000000000001", Name: "clinic-web", DisplayName: "Clinic"},
+	}
 	svc, _, _ := newSvc(f)
 
-	branch, err := svc.CreateBranch(context.Background(), "t1", "New Branch", "Asia/Manila", nil)
+	branch, err := svc.CreateBranch(context.Background(), "t1", "New Branch", "Asia/Manila", nil, "")
 	if err != nil {
 		t.Fatalf("CreateBranch: %v", err)
 	}
@@ -137,13 +140,62 @@ func TestCreateBranchSeedsDefaults(t *testing.T) {
 func TestCreateBranchValidation(t *testing.T) {
 	f := &fakeRepo{} // tenantByID nil
 	svc, _, _ := newSvc(f)
-	if _, err := svc.CreateBranch(context.Background(), "missing", "B", "", nil); err == nil {
+	if _, err := svc.CreateBranch(context.Background(), "missing", "B", "", nil, ""); err == nil {
 		t.Fatal("expected error for unknown tenant")
 	}
 
 	f.tenantByID = testTenant()
-	if _, err := svc.CreateBranch(context.Background(), "t1", "  ", "", nil); err == nil {
+	if _, err := svc.CreateBranch(context.Background(), "t1", "  ", "", nil, ""); err == nil {
 		t.Fatal("expected error for blank branch name")
+	}
+}
+
+func TestCreateBranchAppLinkage(t *testing.T) {
+	clinic := &db.BunApp{ID: "a0000000-0001-4000-8000-000000000001", Name: "clinic-web", DisplayName: "Clinic"}
+	analytics := &db.BunApp{ID: "a0000000-0002-4000-8000-000000000002", Name: "analytics-web", DisplayName: "Analytics"}
+
+	// Empty app defaults to clinic-web.
+	f := &fakeRepo{tenantByID: testTenant(), appByName: clinic}
+	svc, _, _ := newSvc(f)
+	branch, err := svc.CreateBranch(context.Background(), "t1", "Default App Branch", "", nil, "")
+	if err != nil {
+		t.Fatalf("CreateBranch: %v", err)
+	}
+	if branch.AppID != clinic.ID {
+		t.Fatalf("expected default app %s, got %q", clinic.ID, branch.AppID)
+	}
+
+	// Explicit valid app passes through.
+	f2 := &fakeRepo{
+		tenantByID: testTenant(),
+		appByName:  clinic,
+		appByID:    map[string]*db.BunApp{analytics.ID: analytics},
+	}
+	svc2, _, _ := newSvc(f2)
+	branch2, err := svc2.CreateBranch(context.Background(), "t1", "Analytics Branch", "", nil, analytics.ID)
+	if err != nil {
+		t.Fatalf("CreateBranch: %v", err)
+	}
+	if branch2.AppID != analytics.ID {
+		t.Fatalf("expected app %s, got %q", analytics.ID, branch2.AppID)
+	}
+
+	// Unknown app is rejected.
+	if _, err := svc2.CreateBranch(context.Background(), "t1", "Bad App Branch", "", nil, "nope"); err == nil {
+		t.Fatal("expected error for unknown app")
+	}
+}
+
+func TestListApps(t *testing.T) {
+	want := []*db.BunApp{
+		{ID: "a1", Name: "clinic-web", DisplayName: "Clinic"},
+		{ID: "a2", Name: "analytics-web", DisplayName: "Analytics"},
+	}
+	f := &fakeRepo{apps: want}
+	svc, _, _ := newSvc(f)
+	got, err := svc.ListApps(context.Background())
+	if err != nil || len(got) != 2 || got[1].DisplayName != "Analytics" {
+		t.Fatalf("ListApps: %+v %v", got, err)
 	}
 }
 

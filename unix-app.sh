@@ -221,6 +221,20 @@ case "$CMD" in
     ;;
 esac
 
+PROD_COMPOSE_FILE="$SCRIPT_DIR/docker-compose.prod.yml"
+
+# Prod (clinic_app_prod :4000) binds the same host port as dev (clinic_app
+# :4000). Stop it before starting dev so setup/up/build can't fail with
+# "port is already allocated".
+stop_prod_stack() {
+  if [ -f "$PROD_COMPOSE_FILE" ]; then
+    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" down --remove-orphans >/dev/null 2>&1 || true
+  fi
+  if docker ps -aq --filter "name=^clinic_app_prod$" 2>/dev/null | grep -q .; then
+    docker rm -f clinic_app_prod >/dev/null 2>&1 || true
+  fi
+}
+
 case "$CMD" in
   build|gqlgen)
     ensure_go
@@ -229,23 +243,26 @@ esac
 
 case "$CMD" in
   up)
+    stop_prod_stack
     $DOCKER_COMPOSE up -d
     ;;
   down)
-    $DOCKER_COMPOSE down
+    $DOCKER_COMPOSE down --remove-orphans
     ;;
   build)
+    stop_prod_stack
     generate_gqlgen
     echo "Building monolith..."
     (cd "$SCRIPT_DIR" && go build -o "bin/server" "./cmd/server")
     $DOCKER_COMPOSE up -d --build app
     ;;
   setup)
+    stop_prod_stack
     if [ -d "$SCRIPT_DIR/.git" ] && [ -d "$SCRIPT_DIR/.githooks" ]; then
       git config core.hooksPath .githooks >/dev/null 2>&1 || true
     fi
     echo "Stopping and removing all services..."
-    $DOCKER_COMPOSE down -v
+    $DOCKER_COMPOSE down -v --remove-orphans
     echo "Starting database and redis..."
     $DOCKER_COMPOSE up -d db redis
     wait_for_db

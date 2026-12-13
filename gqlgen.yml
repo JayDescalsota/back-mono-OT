@@ -16,6 +16,8 @@ models:
     model: github.com/clinicmanager/services/tenant/db.BunTenant
   Branch:
     model: github.com/clinicmanager/services/tenant/db.BunBranch
+  App:
+    model: github.com/clinicmanager/services/tenant/db.BunApp
   Address:
     model: github.com/clinicmanager/services/tenant/db.BunAddress
   TenantRole:

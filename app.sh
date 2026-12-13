@@ -11,19 +11,23 @@ fi
 
 usage() {
   cat <<EOF
-Usage: $0 {up|up-prod|down|down-prod|build|setup|migrate|migrate-prod|gqlgen} [options]
+Usage: $0 {up|up-prod|down|down-prod|build|setup|setup-prod|migrate|migrate-prod|gqlgen} [options]
 
 Commands:
-  up          Start dev services via compose (Docker or Podman)
-  up-prod     Build and start the two-container production stack (.env.prod)
+  up          Start dev services via compose (Docker or Podman); stops prod stack first
+  up-prod     Build and start the two-container production stack (.env.prod); stops dev stack first
   down        Stop dev services via compose (Docker or Podman)
   down-prod   Stop the production stack
-  build       Regenerate GraphQL, build Go binary, restart app container
+  build       Regenerate GraphQL, build Go binary, restart app container (stops prod stack first)
   build-prod  Build the production image only (does not start it)
-  setup       Reset containers, run migrations, and start everything
+  setup       Reset dev containers, run migrations, and start everything (stops prod stack first; dev volumes only)
+  setup-prod  Reset prod containers + volumes, migrate, then auto-run up-prod (DELETES prod data)
   migrate     Run dev migrations only
   migrate-prod Apply migrations to the production database (.env.prod)
   gqlgen      Regenerate the unified GraphQL schema
+
+Note: dev and prod both bind host port 4000, so they can never run at the
+same time — switching stacks automatically stops the other one (without -v).
 
 Migration forms: migrate | migrate VERSION up|down
 EOF
@@ -47,7 +51,7 @@ for arg in "$@"; do
 done
 
 case "$CMD" in
-  up|up-prod|down|down-prod|build|build-prod|setup|migrate|migrate-prod|gqlgen) ;;
+  up|up-prod|down|down-prod|build|build-prod|setup|setup-prod|migrate|migrate-prod|gqlgen) ;;
   *) echo "Unknown command: $CMD" >&2; usage ;;
 esac
 
@@ -220,7 +224,7 @@ generate_gqlgen() {
 }
 
 case "$CMD" in
-  up|up-prod|down|down-prod|build|build-prod|setup|migrate|migrate-prod)
+  up|up-prod|down|down-prod|build|build-prod|setup|setup-prod|migrate|migrate-prod)
     ensure_container_running
     ;;
 esac
@@ -233,6 +237,40 @@ esac
 
 PROD_COMPOSE_FILE="$SCRIPT_DIR/docker-compose.prod.yml"
 
+# Dev (clinic_app :4000) and prod (clinic_app_prod :4000) bind the same host
+# port, so the two stacks can never run side by side. These helpers stop the
+# *other* stack (without -v, so no data is lost) before starting one.
+stop_dev_stack() {
+  echo "Stopping dev stack to free ports..."
+  $DOCKER_COMPOSE down --remove-orphans >/dev/null 2>&1 || true
+  if docker ps -aq --filter "name=^clinic_app$" 2>/dev/null | grep -q .; then
+    docker rm -f clinic_app >/dev/null 2>&1 || true
+  fi
+}
+
+stop_prod_stack() {
+  echo "Stopping prod stack to free ports..."
+  $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" down --remove-orphans >/dev/null 2>&1 || true
+  if docker ps -aq --filter "name=^clinic_app_prod$" 2>/dev/null | grep -q .; then
+    docker rm -f clinic_app_prod >/dev/null 2>&1 || true
+  fi
+}
+
+warn_if_app_port_taken() {
+  # Optional arg: container name to ignore (the stack's own app container,
+  # which is about to be recreated in place and so validly holds the port).
+  local ignore="${1:-}" holders
+  holders="$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E '0\.0\.0\.0:4000->' || true)"
+  if [ -n "$ignore" ] && [ -n "$holders" ]; then
+    holders="$(echo "$holders" | grep -v "^${ignore} " || true)"
+  fi
+  if [ -n "$holders" ]; then
+    echo "WARNING: host port 4000 is still held after stopping the other stack:" >&2
+    echo "$holders" >&2
+    echo "Find it with: lsof -i :4000  (or: docker ps --filter publish=4000)" >&2
+  fi
+}
+
 require_prod_env() {
   if [ ! -f "$SCRIPT_DIR/.env.prod" ]; then
     echo "Missing .env.prod. Create it first:" >&2
@@ -241,13 +279,79 @@ require_prod_env() {
   fi
 }
 
+# Shared by up-prod and setup-prod so both start prod the exact same way.
+do_up_prod() {
+  require_prod_env
+  stop_dev_stack
+  warn_if_app_port_taken clinic_app_prod
+  $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" up -d --build
+}
+
+# Read a KEY from .env.prod (ignoring comments); empty string if absent.
+# Values may be quoted in the file, so strip one layer of quotes.
+prod_env_value() {
+  local key="$1"
+  grep -E "^${key}=" "$SCRIPT_DIR/.env.prod" 2>/dev/null | tail -n 1 | cut -d= -f2- | sed -e "s/^['\"]//" -e "s/['\"]$//"
+}
+
+# Extract the hostname from a Postgres URL (empty if it has none).
+prod_db_host() {
+  local url="$1" rest
+  rest="${url#*://}"
+  case "$rest" in
+    *@*) rest="${rest#*@}" ;;
+  esac
+  rest="${rest%%/*}"
+  rest="${rest%%\?*}"
+  echo "${rest%%:*}"
+}
+
+wait_for_prod_db() {
+  local user="${1:-postgres}" db="${2:-postgres}"
+  echo "Waiting for prod database to be ready..."
+  # Phase 1: server accepting connections.
+  until $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" exec -T db pg_isready -U "$user" >/dev/null 2>&1; do
+    sleep 1
+  done
+  # Phase 2: ride out first-boot init. On a fresh volume the entrypoint runs a
+  # temp server, then shuts it down ("database system is shutting down") and
+  # starts the real one — a single ready check can land mid-shutdown. Require
+  # a real query against the target db to succeed several times in a row.
+  local steady=0
+  for _ in $(seq 1 60); do
+    if $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" exec -T db psql -U "$user" -d "$db" -Atc "SELECT 1;" 2>/dev/null | grep -q 1; then
+      steady=$((steady + 1))
+      if [ "$steady" -ge 3 ]; then
+        echo "Prod database is ready."
+        return 0
+      fi
+    else
+      steady=0
+    fi
+    sleep 2
+  done
+  echo "ERROR: prod database did not stabilize" >&2
+  return 1
+}
+
+ensure_prod_database() {
+  local user="$1" db_url="$2" db_name
+  db_name="$(get_db_name "$db_url")"
+  if [ -n "$db_name" ] && [ "$db_name" != "postgres" ]; then
+    if ! $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" exec -T db psql -U "$user" -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = '$db_name';" | grep -q 1; then
+      $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" exec -T db psql -U "$user" -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$db_name\";" >/dev/null
+    fi
+  fi
+}
+
 case "$CMD" in
   up)
+    stop_prod_stack
+    warn_if_app_port_taken clinic_app
     $DOCKER_COMPOSE up -d
     ;;
   up-prod)
-    require_prod_env
-    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" up -d --build
+    do_up_prod
     ;;
   build-prod)
     require_prod_env
@@ -255,28 +359,63 @@ case "$CMD" in
     ;;
   down-prod)
     require_prod_env
-    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" down
+    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" down --remove-orphans
     ;;
   migrate-prod)
     require_prod_env
     $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" build app
     $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" run --rm --entrypoint /app/migrate-prod.sh app
     ;;
+  setup-prod)
+    require_prod_env
+    stop_dev_stack
+    warn_if_app_port_taken clinic_app_prod
+    PROD_DB_URL="$(prod_env_value DB_URL)"
+    PROD_DB_HOST="$(prod_db_host "$PROD_DB_URL")"
+    PROD_POSTGRES_USER="$(prod_env_value POSTGRES_USER)"
+    PROD_POSTGRES_DB="$(prod_env_value POSTGRES_DB)"
+    PROD_POSTGRES_USER="${PROD_POSTGRES_USER:-postgres}"
+    PROD_POSTGRES_DB="${PROD_POSTGRES_DB:-clinic}"
+    echo "Resetting prod stack (DELETES prod postgres + redis volumes)..."
+    $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" down -v --remove-orphans
+    if [ "$PROD_DB_HOST" = "db" ]; then
+      echo "Starting prod database..."
+      $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" up -d db
+      wait_for_prod_db "$PROD_POSTGRES_USER" "$PROD_POSTGRES_DB"
+      ensure_prod_database "$PROD_POSTGRES_USER" "$PROD_DB_URL"
+      echo "Applying prod migrations..."
+      $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" build app
+      $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" run --rm --entrypoint /app/migrate-prod.sh app
+      echo "Building and starting prod stack (same as up-prod)..."
+      do_up_prod
+    else
+      echo "DB_URL points at external host '${PROD_DB_HOST:-<empty>}'; skipping in-stack db reset."
+      echo "Applying prod migrations..."
+      $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" build app
+      $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" run --rm --entrypoint /app/migrate-prod.sh app
+      echo "Building and starting prod app (external DB, in-stack db left stopped)..."
+      $DOCKER_COMPOSE -f "$PROD_COMPOSE_FILE" up -d --build app
+    fi
+    ;;
   down)
-    $DOCKER_COMPOSE down
+    $DOCKER_COMPOSE down --remove-orphans
     ;;
   build)
+    stop_prod_stack
+    warn_if_app_port_taken clinic_app
     generate_gqlgen
     echo "Building monolith..."
     (cd "$SCRIPT_DIR" && go build -o "bin/server" "./cmd/server")
     $DOCKER_COMPOSE up -d --build app
     ;;
   setup)
+    stop_prod_stack
+    warn_if_app_port_taken clinic_app
     if [ -d "$SCRIPT_DIR/.git" ] && [ -d "$SCRIPT_DIR/.githooks" ]; then
       git config core.hooksPath .githooks >/dev/null 2>&1 || true
     fi
     echo "Stopping and removing all services..."
-    $DOCKER_COMPOSE down -v
+    $DOCKER_COMPOSE down -v --remove-orphans
     echo "Starting database and redis..."
     $DOCKER_COMPOSE up -d db redis
     wait_for_db

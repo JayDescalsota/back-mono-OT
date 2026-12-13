@@ -60,6 +60,10 @@ type fakeRepo struct {
 	updatedRole       string
 	activated         *activateCall
 	deletedAssignment string
+
+	appByID   map[string]*db.BunApp
+	appByName *db.BunApp
+	apps      []*db.BunApp
 }
 
 type upsertCall struct {
@@ -173,6 +177,20 @@ func (f *fakeRepo) UpdateTenant(ctx context.Context, id string, tenant *db.BunTe
 func (f *fakeRepo) CreateBranch(ctx context.Context, branch *db.BunBranch) error {
 	f.createdBranch = branch
 	return nil
+}
+func (f *fakeRepo) FindAppByID(ctx context.Context, id string) (*db.BunApp, error) {
+	if f.appByID != nil {
+		if a, ok := f.appByID[id]; ok {
+			return a, nil
+		}
+	}
+	return nil, nil
+}
+func (f *fakeRepo) FindAppByName(ctx context.Context, name string) (*db.BunApp, error) {
+	return f.appByName, nil
+}
+func (f *fakeRepo) ListApps(ctx context.Context) ([]*db.BunApp, error) {
+	return f.apps, nil
 }
 func (f *fakeRepo) FindBranchByID(ctx context.Context, id string) (*db.BunBranch, error) {
 	if f.findBranch != nil {

@@ -294,10 +294,51 @@ func (s *TenantService) SetTenantStatus(ctx context.Context, id, status string) 
 	return tenant, nil
 }
 
+// DefaultAppName is the apps-catalog name assigned to branches created
+// without an explicit app (resolves to the Clinic web app).
+const DefaultAppName = "clinic-web"
+
+// ResolveAppID validates an explicit app ID, or falls back to the default
+// app when empty. It returns an error for unknown app IDs so branches can
+// never point outside the apps catalog.
+func (s *TenantService) ResolveAppID(ctx context.Context, appID string) (string, error) {
+	if strings.TrimSpace(appID) == "" {
+		def, err := s.tenantRepo.FindAppByName(ctx, DefaultAppName)
+		if err != nil {
+			return "", err
+		}
+		if def == nil {
+			return "", fmt.Errorf("default app %q not found", DefaultAppName)
+		}
+		return def.ID, nil
+	}
+	app, err := s.tenantRepo.FindAppByID(ctx, appID)
+	if err != nil {
+		return "", err
+	}
+	if app == nil {
+		return "", fmt.Errorf("app not found")
+	}
+	return app.ID, nil
+}
+
+// GetAppByID returns one row from the platform apps catalog.
+func (s *TenantService) GetAppByID(ctx context.Context, id string) (*db.BunApp, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, nil
+	}
+	return s.tenantRepo.FindAppByID(ctx, id)
+}
+
+// ListApps returns the whole apps catalog in seed order.
+func (s *TenantService) ListApps(ctx context.Context) ([]*db.BunApp, error) {
+	return s.tenantRepo.ListApps(ctx)
+}
+
 // CreateBranch adds a branch to a client and seeds its default roles and
 // permissions, so the branch is usable immediately (same contents as the
 // 02_02 seed migration produces for seeded branches).
-func (s *TenantService) CreateBranch(ctx context.Context, tenantID, name, timezone string, phone *string) (*db.BunBranch, error) {
+func (s *TenantService) CreateBranch(ctx context.Context, tenantID, name, timezone string, phone *string, appID string) (*db.BunBranch, error) {
 	tenant, err := s.tenantRepo.FindTenantByID(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -313,6 +354,10 @@ func (s *TenantService) CreateBranch(ctx context.Context, tenantID, name, timezo
 	if timezone == "" {
 		timezone = "UTC"
 	}
+	resolvedAppID, err := s.ResolveAppID(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
 	branch := &db.BunBranch{
 		ID:                uuid.NewString(),
 		TenantID:          tenantID,
@@ -320,6 +365,7 @@ func (s *TenantService) CreateBranch(ctx context.Context, tenantID, name, timezo
 		Timezone:          timezone,
 		Phone:             phone,
 		IsActive:          true,
+		AppID:             resolvedAppID,
 		MeasurementSystem: "metric",
 	}
 	if ct := sharedctx.FromContext(ctx); ct.UserID != "" {

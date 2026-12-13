@@ -24,6 +24,7 @@ type assignmentRow struct {
 	RoleName        string     `bun:"role_name"`
 	RoleDescription *string    `bun:"role_description"`
 	BranchName      string     `bun:"branch_name"`
+	BranchAppID     string     `bun:"branch_app_id"`
 	TenantName      string     `bun:"tenant_name"`
 	TenantSlug      string     `bun:"tenant_slug"`
 }
@@ -42,7 +43,7 @@ func toAssignmentModel(row *assignmentRow) *model.TenantUserAssignment {
 	return &model.TenantUserAssignment{
 		ID:            row.ID,
 		UserID:        row.UserID,
-		Branch:        &db.BunBranch{ID: row.BranchID, Name: row.BranchName},
+		Branch:        &db.BunBranch{ID: row.BranchID, Name: row.BranchName, AppID: row.BranchAppID},
 		Tenant:        &db.BunTenant{ID: row.TenantID, Name: row.TenantName, Slug: row.TenantSlug},
 		Role:          &db.BunTenantRole{ID: row.RoleID, Name: row.RoleName, Description: row.RoleDescription},
 		AssignedBy:    row.AssignedBy,

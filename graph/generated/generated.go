@@ -79,6 +79,13 @@ type ComplexityRoot struct {
 		ZipCode   func(childComplexity int) int
 	}
 
+	App struct {
+		Description func(childComplexity int) int
+		DisplayName func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Name        func(childComplexity int) int
+	}
+
 	AppRole struct {
 		CreatedAction func(childComplexity int) int
 		CreatedAt     func(childComplexity int) int
@@ -184,6 +191,8 @@ type ComplexityRoot struct {
 
 	Branch struct {
 		Address           func(childComplexity int) int
+		App               func(childComplexity int) int
+		AppID             func(childComplexity int) int
 		Currency          func(childComplexity int) int
 		ID                func(childComplexity int) int
 		IsActive          func(childComplexity int) int
@@ -655,6 +664,7 @@ type ComplexityRoot struct {
 		AppointmentSlots                 func(childComplexity int, filter model.AppointmentSlotsFilter) int
 		AppointmentTypes                 func(childComplexity int) int
 		Appointments                     func(childComplexity int, filter model.AppointmentsFilter) int
+		Apps                             func(childComplexity int) int
 		AssignmentsByBranch              func(childComplexity int, branchID string) int
 		AssignmentsByUser                func(childComplexity int, userID string) int
 		BillingSummary                   func(childComplexity int) int
@@ -923,6 +933,8 @@ type AppointmentTypeResolver interface {
 }
 type BranchResolver interface {
 	Address(ctx context.Context, obj *db2.BunBranch) (*db2.BunAddress, error)
+
+	App(ctx context.Context, obj *db2.BunBranch) (*db2.BunApp, error)
 }
 type BranchHoursResolver interface {
 	DayOfWeek(ctx context.Context, obj *db.BunBranchHours) (int, error)
@@ -1125,6 +1137,7 @@ type QueryResolver interface {
 	TenantPermission(ctx context.Context, id string) (*db2.BunTenantPermission, error)
 	TenantPermissions(ctx context.Context, branchID *string) ([]*db2.BunTenantPermission, error)
 	Modules(ctx context.Context) ([]*db2.BunModule, error)
+	Apps(ctx context.Context) ([]*db2.BunApp, error)
 	FormTemplates(ctx context.Context) ([]*model1.FormTemplate, error)
 	FormTemplate(ctx context.Context, id string) (*model1.FormTemplate, error)
 	PublishedFormTemplate(ctx context.Context, id string) (*model1.FormTemplate, error)
@@ -1302,6 +1315,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Address.ZipCode(childComplexity), true
+
+	case "App.description":
+		if e.ComplexityRoot.App.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.App.Description(childComplexity), true
+	case "App.displayName":
+		if e.ComplexityRoot.App.DisplayName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.App.DisplayName(childComplexity), true
+	case "App.id":
+		if e.ComplexityRoot.App.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.App.ID(childComplexity), true
+	case "App.name":
+		if e.ComplexityRoot.App.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.App.Name(childComplexity), true
 
 	case "AppRole.createdAction":
 		if e.ComplexityRoot.AppRole.CreatedAction == nil {
@@ -1808,6 +1846,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Branch.Address(childComplexity), true
+	case "Branch.app":
+		if e.ComplexityRoot.Branch.App == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.App(childComplexity), true
+	case "Branch.appId":
+		if e.ComplexityRoot.Branch.AppID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.AppID(childComplexity), true
 	case "Branch.currency":
 		if e.ComplexityRoot.Branch.Currency == nil {
 			break
@@ -4643,6 +4693,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Appointments(childComplexity, args["filter"].(model.AppointmentsFilter)), true
+	case "Query.apps":
+		if e.ComplexityRoot.Query.Apps == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Apps(childComplexity), true
 	case "Query.assignmentsByBranch":
 		if e.ComplexityRoot.Query.AssignmentsByBranch == nil {
 			break
@@ -6287,6 +6343,17 @@ type Branch {
   isActive: Boolean!
   measurementSystem: String!
   currency: String!
+  appId: String!
+  app: App
+}
+
+# App is one row of the platform apps catalog (Clinic, Analytics, ...).
+# Branches link to it so clients can group branches under their app type.
+type App {
+  id: ID!
+  name: String!
+  displayName: String!
+  description: String
 }
 
 type TenantRole {
@@ -6382,6 +6449,7 @@ input BranchInput {
   measurementSystem: String
   currency: String
   address: AddressInput
+  appId: ID
 }
 
 # ---------- Patient domain ----------
@@ -7113,6 +7181,7 @@ input CreateBranchInput {
   name: String!
   timezone: String
   phone: String
+  appId: ID
 }
 
 input CreatePlatformUserInput {
@@ -7223,6 +7292,7 @@ type Query {
   tenantPermission(id: ID!): TenantPermission
   tenantPermissions(branchId: ID): [TenantPermission!]!
   modules: [Module!]!
+  apps: [App!]!
   formTemplates: [FormTemplate!]!
   formTemplate(id: ID!): FormTemplate
   publishedFormTemplate(id: ID!): FormTemplate
@@ -7446,6 +7516,20 @@ func (ec *executionContext) childFields_Address(ctx context.Context, field graph
 		return ec.fieldContext_Address_country(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Address", field.Name)
+}
+
+func (ec *executionContext) childFields_App(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_App_id(ctx, field)
+	case "name":
+		return ec.fieldContext_App_name(ctx, field)
+	case "displayName":
+		return ec.fieldContext_App_displayName(ctx, field)
+	case "description":
+		return ec.fieldContext_App_description(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type App", field.Name)
 }
 
 func (ec *executionContext) childFields_AppRole(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -7674,6 +7758,10 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 		return ec.fieldContext_Branch_measurementSystem(ctx, field)
 	case "currency":
 		return ec.fieldContext_Branch_currency(ctx, field)
+	case "appId":
+		return ec.fieldContext_Branch_appId(ctx, field)
+	case "app":
+		return ec.fieldContext_Branch_app(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Branch", field.Name)
 }
@@ -12051,6 +12139,98 @@ func (ec *executionContext) fieldContext_Address_country(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Address", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _App_id(ctx context.Context, field graphql.CollectedField, obj *db2.BunApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_App_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_App_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("App", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _App_name(ctx context.Context, field graphql.CollectedField, obj *db2.BunApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_App_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_App_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("App", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _App_displayName(ctx context.Context, field graphql.CollectedField, obj *db2.BunApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_App_displayName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DisplayName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_App_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("App", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _App_description(ctx context.Context, field graphql.CollectedField, obj *db2.BunApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_App_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_App_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("App", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _AppRole_id(ctx context.Context, field graphql.CollectedField, obj *model.AppRole) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14214,6 +14394,61 @@ func (ec *executionContext) _Branch_currency(ctx context.Context, field graphql.
 }
 func (ec *executionContext) fieldContext_Branch_currency(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Branch", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _Branch_appId(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_appId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AppID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_appId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Branch", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _Branch_app(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_app(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Branch().App(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db2.BunApp) graphql.Marshaler {
+			return ec.marshalOApp2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunApp(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_app(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Branch",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_App(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _BranchHours_id(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchHours) (ret graphql.Marshaler) {
@@ -25290,6 +25525,38 @@ func (ec *executionContext) fieldContext_Query_modules(_ context.Context, field 
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_apps(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_apps(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().Apps(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db2.BunApp) graphql.Marshaler {
+			return ec.marshalNApp2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunAppᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_apps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_App(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_formTemplates(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -32271,7 +32538,7 @@ func (ec *executionContext) unmarshalInputBranchInput(ctx context.Context, obj a
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "timezone", "phone", "isActive", "measurementSystem", "currency", "address"}
+	fieldsInOrder := [...]string{"name", "timezone", "phone", "isActive", "measurementSystem", "currency", "address", "appId"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -32327,6 +32594,13 @@ func (ec *executionContext) unmarshalInputBranchInput(ctx context.Context, obj a
 				return it, err
 			}
 			it.Address = data
+		case "appId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("appId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AppID = data
 		}
 	}
 	return it, nil
@@ -32503,7 +32777,7 @@ func (ec *executionContext) unmarshalInputCreateBranchInput(ctx context.Context,
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"tenantId", "name", "timezone", "phone"}
+	fieldsInOrder := [...]string{"tenantId", "name", "timezone", "phone", "appId"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -32538,6 +32812,13 @@ func (ec *executionContext) unmarshalInputCreateBranchInput(ctx context.Context,
 				return it, err
 			}
 			it.Phone = data
+		case "appId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("appId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AppID = data
 		}
 	}
 	return it, nil
@@ -34842,6 +35123,59 @@ func (ec *executionContext) _Address(ctx context.Context, sel ast.SelectionSet, 
 	return out
 }
 
+var appImplementors = []string{"App"}
+
+func (ec *executionContext) _App(ctx context.Context, sel ast.SelectionSet, obj *db2.BunApp) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, appImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("App")
+		case "id":
+			out.Values[i] = ec._App_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._App_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "displayName":
+			out.Values[i] = ec._App_displayName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._App_description(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var appRoleImplementors = []string{"AppRole"}
 
 func (ec *executionContext) _AppRole(ctx context.Context, sel ast.SelectionSet, obj *model.AppRole) graphql.Marshaler {
@@ -36299,6 +36633,49 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "appId":
+			out.Values[i] = ec._Branch_appId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "app":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Branch_app(ctx, field, obj)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -41151,6 +41528,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "apps":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_apps(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "formTemplates":
 			field := field
 
@@ -44555,6 +44954,32 @@ func (ec *executionContext) unmarshalNAddressInput2githubᚗcomᚋclinicmanager�
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNApp2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunAppᚄ(ctx context.Context, sel ast.SelectionSet, v []*db2.BunApp) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNApp2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunApp(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNApp2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunApp(ctx context.Context, sel ast.SelectionSet, v *db2.BunApp) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._App(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNAppRole2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐAppRoleᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.AppRole) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -46516,6 +46941,13 @@ func (ec *executionContext) unmarshalOAddressInput2ᚖgithubᚗcomᚋclinicmanag
 	}
 	res, err := ec.unmarshalInputAddressInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOApp2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunApp(ctx context.Context, sel ast.SelectionSet, v *db2.BunApp) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._App(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOAppointment2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunAppointment(ctx context.Context, sel ast.SelectionSet, v *db.BunAppointment) graphql.Marshaler {

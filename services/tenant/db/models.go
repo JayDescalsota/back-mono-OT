@@ -39,6 +39,10 @@ type BunBranch struct {
 	Phone     *string `bun:"phone"                           json:"phone,omitempty"`
 	IsActive  bool    `bun:"is_active,notnull,default:true"  json:"isActive"`
 
+	// AppID links the branch to the apps catalog (Clinic, Analytics,
+	// Guardian Mobile, ...) so clients can group branches by app type.
+	AppID string `bun:"app_id,notnull" json:"appId"`
+
 	// MeasurementSystem selects how clinical measurements are entered and
 	// displayed for this branch: "metric" (cm/kg) or "imperial" (ft·in/lbs).
 	MeasurementSystem string `bun:"measurement_system,notnull,default:'metric'" json:"measurementSystem"`
@@ -55,6 +59,19 @@ type BunBranch struct {
 }
 
 func (BunBranch) IsEntity() {}
+
+// BunApp maps to the platform apps catalog. Read-only from the tenant
+// service's perspective — rows are code-seeded, never written here.
+type BunApp struct {
+	bun.BaseModel `bun:"table:apps"`
+
+	ID          string  `bun:"id,pk"        json:"id"`
+	Name        string  `bun:"name,notnull" json:"name"`
+	DisplayName string  `bun:"display_name,notnull" json:"displayName"`
+	Description *string `bun:"description"  json:"description,omitempty"`
+}
+
+func (BunApp) IsEntity() {}
 
 type BunAddress struct {
 	bun.BaseModel `bun:"table:tenant_addresses"`

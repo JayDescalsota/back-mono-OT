@@ -109,6 +109,7 @@ type BranchInput struct {
 	MeasurementSystem *string       `json:"measurementSystem,omitempty"`
 	Currency          *string       `json:"currency,omitempty"`
 	Address           *AddressInput `json:"address,omitempty"`
+	AppID             *string       `json:"appId,omitempty"`
 }
 
 type BranchPaymentSettings struct {
@@ -153,6 +154,7 @@ type CreateBranchInput struct {
 	Name     string  `json:"name"`
 	Timezone *string `json:"timezone,omitempty"`
 	Phone    *string `json:"phone,omitempty"`
+	AppID    *string `json:"appId,omitempty"`
 }
 
 type CreatePlatformUserInput struct {

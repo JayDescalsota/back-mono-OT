@@ -130,6 +130,17 @@ type Branch {
   isActive: Boolean!
   measurementSystem: String!
   currency: String!
+  appId: String!
+  app: App
+}
+
+# App is one row of the platform apps catalog (Clinic, Analytics, ...).
+# Branches link to it so clients can group branches under their app type.
+type App {
+  id: ID!
+  name: String!
+  displayName: String!
+  description: String
 }
 
 type TenantRole {
@@ -225,6 +236,7 @@ input BranchInput {
   measurementSystem: String
   currency: String
   address: AddressInput
+  appId: ID
 }
 
 # ---------- Patient domain ----------
@@ -956,6 +968,7 @@ input CreateBranchInput {
   name: String!
   timezone: String
   phone: String
+  appId: ID
 }
 
 input CreatePlatformUserInput {
@@ -1066,6 +1079,7 @@ type Query {
   tenantPermission(id: ID!): TenantPermission
   tenantPermissions(branchId: ID): [TenantPermission!]!
   modules: [Module!]!
+  apps: [App!]!
   formTemplates: [FormTemplate!]!
   formTemplate(id: ID!): FormTemplate
   publishedFormTemplate(id: ID!): FormTemplate

@@ -170,6 +170,12 @@ func (r *branchResolver) Address(ctx context.Context, obj *db2.BunBranch) (*db2.
 	return r.TenantService.GetAddressByID(ctx, *obj.AddressID)
 }
 
+// App is the resolver for the app field. Branches built from assignment
+// JOINs carry only the AppID, so the catalog row is loaded here.
+func (r *branchResolver) App(ctx context.Context, obj *db2.BunBranch) (*db2.BunApp, error) {
+	return r.TenantService.GetAppByID(ctx, obj.AppID)
+}
+
 // DayOfWeek is the resolver for the day_of_week field.
 func (r *branchHoursResolver) DayOfWeek(ctx context.Context, obj *db.BunBranchHours) (int, error) {
 	days := bookingservice.DaysFromRRule(obj.RecurrenceRule)
@@ -472,6 +478,13 @@ func (r *mutationResolver) UpdateBranch(ctx context.Context, id string, input mo
 		}
 		branch.Currency = currency
 	}
+	if input.AppID != nil && *input.AppID != "" {
+		appID, err := r.TenantService.ResolveAppID(ctx, *input.AppID)
+		if err != nil {
+			return nil, err
+		}
+		branch.AppID = appID
+	}
 	if input.Address != nil {
 		err = r.TenantService.UpdateBranchWithAddress(ctx, id, branch, tenantAddressFromInput(*input.Address))
 	} else {
@@ -564,7 +577,11 @@ func (r *mutationResolver) CreateBranch(ctx context.Context, input model.CreateB
 	if input.Timezone != nil {
 		timezone = *input.Timezone
 	}
-	return r.TenantService.CreateBranch(ctx, input.TenantID, input.Name, timezone, input.Phone)
+	appID := ""
+	if input.AppID != nil {
+		appID = *input.AppID
+	}
+	return r.TenantService.CreateBranch(ctx, input.TenantID, input.Name, timezone, input.Phone, appID)
 }
 
 // SetBranchActive is the resolver for the setBranchActive field.
@@ -1551,6 +1568,11 @@ func (r *queryResolver) TenantPermissions(ctx context.Context, branchID *string)
 // Modules is the resolver for the modules field.
 func (r *queryResolver) Modules(ctx context.Context) ([]*db2.BunModule, error) {
 	return r.TenantService.ListModules(ctx)
+}
+
+// Apps is the resolver for the apps field.
+func (r *queryResolver) Apps(ctx context.Context) ([]*db2.BunApp, error) {
+	return r.TenantService.ListApps(ctx)
 }
 
 // FormTemplates is the resolver for the formTemplates field.

@@ -21,6 +21,9 @@ type TenantRepository interface {
 	CreateTenant(ctx context.Context, tenant *db.BunTenant) error
 	UpdateTenant(ctx context.Context, id string, tenant *db.BunTenant) error
 	FindBranchByID(ctx context.Context, id string) (*db.BunBranch, error)
+	FindAppByID(ctx context.Context, id string) (*db.BunApp, error)
+	FindAppByName(ctx context.Context, name string) (*db.BunApp, error)
+	ListApps(ctx context.Context) ([]*db.BunApp, error)
 	CreateBranch(ctx context.Context, branch *db.BunBranch) error
 	UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error
 	UpdateBranchWithAddress(ctx context.Context, id string, branch *db.BunBranch, address *db.BunAddress) error
@@ -143,6 +146,39 @@ func (r *TenantRepo) FindBranchByID(ctx context.Context, id string) (*db.BunBran
 		return nil, err
 	}
 	return branch, nil
+}
+
+// FindAppByID reads one row from the platform apps catalog.
+func (r *TenantRepo) FindAppByID(ctx context.Context, id string) (*db.BunApp, error) {
+	app := new(db.BunApp)
+	err := r.alldb.NewSelect(ctx, app).Where("id = ?", id).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return app, nil
+}
+
+// FindAppByName reads one app by its unique name (e.g. "clinic-web").
+func (r *TenantRepo) FindAppByName(ctx context.Context, name string) (*db.BunApp, error) {
+	app := new(db.BunApp)
+	err := r.alldb.NewSelect(ctx, app).Where("name = ?", name).Scan(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return app, nil
+}
+
+// ListApps returns the whole apps catalog in seed order (created_at).
+func (r *TenantRepo) ListApps(ctx context.Context) ([]*db.BunApp, error) {
+	var apps []*db.BunApp
+	err := r.alldb.NewSelect(ctx, &apps).Order("created_at ASC").Scan(ctx)
+	return apps, err
 }
 
 func (r *TenantRepo) UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error {
@@ -468,7 +504,7 @@ func (r *TenantRepo) FindAssignmentsByUser(ctx context.Context, userID string) (
 	// Tenant/branch scoping is applied manually here via sharedctx.
 	query := `
 		SELECT tua.*, tr.name AS role_name, tr.description AS role_description,
-		       b.name AS branch_name, t.name AS tenant_name, t.slug AS tenant_slug
+		       b.name AS branch_name, b.app_id AS branch_app_id, t.name AS tenant_name, t.slug AS tenant_slug
 		FROM tenant_user_assignments AS tua
 		JOIN tenant_roles AS tr ON tr.id = tua.role_id
 		JOIN tenant_branches AS b ON b.id = tua.branch_id
@@ -501,7 +537,7 @@ func (r *TenantRepo) FindAssignmentsByUserAndTenant(ctx context.Context, userID,
 	// Tenant/branch scoping is applied manually here via sharedctx.
 	query := `
 		SELECT tua.*, tr.name AS role_name, tr.description AS role_description,
-		       b.name AS branch_name, t.name AS tenant_name, t.slug AS tenant_slug
+		       b.name AS branch_name, b.app_id AS branch_app_id, t.name AS tenant_name, t.slug AS tenant_slug
 		FROM tenant_user_assignments AS tua
 		JOIN tenant_roles AS tr ON tr.id = tua.role_id
 		JOIN tenant_branches AS b ON b.id = tua.branch_id
@@ -552,7 +588,7 @@ func (r *TenantRepo) UpsertAssignment(ctx context.Context, userID, branchID, ten
 
 const assignmentJoin = `
 	SELECT tua.*, tr.name AS role_name, tr.description AS role_description,
-	       b.name AS branch_name, t.name AS tenant_name, t.slug AS tenant_slug
+	       b.name AS branch_name, b.app_id AS branch_app_id, t.name AS tenant_name, t.slug AS tenant_slug
 	FROM tenant_user_assignments AS tua
 	JOIN tenant_roles AS tr ON tr.id = tua.role_id
 	JOIN tenant_branches AS b ON b.id = tua.branch_id
