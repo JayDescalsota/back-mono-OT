@@ -499,6 +499,31 @@ func TestSetRolePermissionsResolvesResourceActionRefs(t *testing.T) {
 	}
 }
 
+func TestSetRolePermissionsEmptyDeniesAll(t *testing.T) {
+	// An explicitly empty grant list (the UI sends this when every module is
+	// set to "none") must wipe everything, including record-level grants the
+	// matrix does not model. Otherwise a role could never be locked out.
+	f := &fakeRepo{
+		appByName: &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},
+		permsByRole: map[string][]*db.BunTenantPermission{
+			"r1": {
+				{ID: "p-patient", Resource: "patient", Action: "read"},
+				{ID: "p-dash", Resource: "dashboard", Action: "access"},
+			},
+		},
+	}
+	svc, _, _ := newSvc(f)
+	if _, err := svc.SetRolePermissions(context.Background(), "r1", []string{}); err != nil {
+		t.Fatalf("SetRolePermissions: %v", err)
+	}
+	if f.replacedPerms == nil {
+		t.Fatal("expected ReplaceRolePermissions to be called even for deny-all")
+	}
+	if len(f.replacedPerms) != 0 {
+		t.Fatalf("deny-all must clear every grant, kept: %v", f.replacedPerms)
+	}
+}
+
 func TestSetRolePermissionsUnknownRef(t *testing.T) {
 	f := &fakeRepo{
 		appByName: &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},

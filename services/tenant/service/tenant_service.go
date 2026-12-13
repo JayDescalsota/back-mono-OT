@@ -426,6 +426,7 @@ var managedPageResources = map[string]bool{
 	"patient-detail.treatment_plan": true,
 	"patient-detail.assessments":    true,
 	"schedule":                      true,
+	"assessments":                   true,
 	"messaging":                     true,
 	"billing":                       true,
 	"referrals":                     true,
@@ -436,6 +437,7 @@ var managedPageResources = map[string]bool{
 	"admin.user-management":         true,
 	"admin.appearance":              true,
 	"admin.services":                true,
+	"admin.templates":               true,
 	"settings":                      true,
 }
 
@@ -503,26 +505,31 @@ func (s *TenantService) SetRolePermissions(ctx context.Context, roleID string, p
 	}
 	// Preserve permissions the access-management UI does not model (record-
 	// level access, scope variants): only page-module links are replaced so
-	// saving a role never wipes seed-managed access.
+	// saving a role never wipes seed-managed access. The one exception is an
+	// explicitly empty grant list — the UI only produces that when every
+	// module is set to "none", which must mean deny everything, or the role
+	// could never be locked out through the UI.
 	current, err := s.tenantRepo.FindPermissionsByRole(ctx, roleID)
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	final := make([]string, 0, len(resolved)+len(current))
-	for _, p := range current {
-		if managedPageResources[p.Resource] {
-			continue
+	final := []string{}
+	if len(resolved) > 0 {
+		seen := map[string]bool{}
+		for _, p := range current {
+			if managedPageResources[p.Resource] {
+				continue
+			}
+			if !seen[p.ID] {
+				seen[p.ID] = true
+				final = append(final, p.ID)
+			}
 		}
-		if !seen[p.ID] {
-			seen[p.ID] = true
-			final = append(final, p.ID)
-		}
-	}
-	for _, id := range resolved {
-		if !seen[id] {
-			seen[id] = true
-			final = append(final, id)
+		for _, id := range resolved {
+			if !seen[id] {
+				seen[id] = true
+				final = append(final, id)
+			}
 		}
 	}
 	if err := s.tenantRepo.ReplaceRolePermissions(ctx, roleID, final); err != nil {
