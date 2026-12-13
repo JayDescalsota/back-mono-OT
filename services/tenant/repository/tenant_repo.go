@@ -24,6 +24,9 @@ type TenantRepository interface {
 	FindAppByID(ctx context.Context, id string) (*db.BunApp, error)
 	FindAppByName(ctx context.Context, name string) (*db.BunApp, error)
 	ListApps(ctx context.Context) ([]*db.BunApp, error)
+	ListAppRoles(ctx context.Context, appID string) ([]*db.BunAppRole, error)
+	ListAppPermissions(ctx context.Context, appID string) ([]*db.BunAppPermission, error)
+	ListAppRolePermissions(ctx context.Context, appID string) ([]*db.BunAppRolePermission, error)
 	CreateBranch(ctx context.Context, branch *db.BunBranch) error
 	UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error
 	UpdateBranchWithAddress(ctx context.Context, id string, branch *db.BunBranch, address *db.BunAddress) error
@@ -46,6 +49,8 @@ type TenantRepository interface {
 	UpsertAssignment(ctx context.Context, userID, branchID, tenantID, roleID string, assignedBy *string) error
 	FindAssignmentByID(ctx context.Context, id string) (*model.TenantUserAssignment, error)
 	FindAssignmentsByBranch(ctx context.Context, branchID string) ([]*model.TenantUserAssignment, error)
+	ListAllBranches(ctx context.Context) ([]*db.BunBranch, error)
+	ListAllAssignments(ctx context.Context, branchID string) ([]*model.TenantUserAssignment, error)
 	UpdateAssignmentRole(ctx context.Context, id, roleID string) error
 	SetAssignmentActive(ctx context.Context, id string, isActive bool) error
 	DeleteAssignment(ctx context.Context, id string) error
@@ -181,6 +186,27 @@ func (r *TenantRepo) ListApps(ctx context.Context) ([]*db.BunApp, error) {
 	return apps, err
 }
 
+// ListAppRoles returns the seed blueprint roles for an app, in sort order.
+func (r *TenantRepo) ListAppRoles(ctx context.Context, appID string) ([]*db.BunAppRole, error) {
+	var roles []*db.BunAppRole
+	err := r.alldb.NewSelect(ctx, &roles).Where("app_id = ?", appID).Order("sort_order ASC").Scan(ctx)
+	return roles, err
+}
+
+// ListAppPermissions returns the seed blueprint permission definitions for an app.
+func (r *TenantRepo) ListAppPermissions(ctx context.Context, appID string) ([]*db.BunAppPermission, error) {
+	var perms []*db.BunAppPermission
+	err := r.alldb.NewSelect(ctx, &perms).Where("app_id = ?", appID).Order("resource ASC, action ASC, scope ASC").Scan(ctx)
+	return perms, err
+}
+
+// ListAppRolePermissions returns the seed blueprint role grants for an app.
+func (r *TenantRepo) ListAppRolePermissions(ctx context.Context, appID string) ([]*db.BunAppRolePermission, error) {
+	var grants []*db.BunAppRolePermission
+	err := r.alldb.NewSelect(ctx, &grants).Where("app_id = ?", appID).Scan(ctx)
+	return grants, err
+}
+
 func (r *TenantRepo) UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error {
 	_, err := r.tenantdb.NewUpdate(ctx, branch).Where("id = ?", id).Exec(ctx)
 	return err
@@ -306,6 +332,35 @@ func (r *TenantRepo) FindBranchesByTenant(ctx context.Context, tenantID string) 
 	}
 	err := r.branchdb.NewSelect(ctx, &branches).Where("tenant_id = ?", tenantID).Scan(ctx)
 	return branches, err
+}
+
+// ListAllBranches returns every branch across all tenants, unscoped.
+// Platform-admin only: callers must enforce RequireSuperAdmin.
+func (r *TenantRepo) ListAllBranches(ctx context.Context) ([]*db.BunBranch, error) {
+	var branches []*db.BunBranch
+	err := r.alldb.NewSelect(ctx, &branches).Order("name ASC").Scan(ctx)
+	return branches, err
+}
+
+// ListAllAssignments returns assignments across all tenants, optionally
+// filtered to one branch, deliberately ignoring header tenant scoping.
+// Platform-admin only: callers must enforce RequireSuperAdmin.
+func (r *TenantRepo) ListAllAssignments(ctx context.Context, branchID string) ([]*model.TenantUserAssignment, error) {
+	var rows []*assignmentRow
+	query := assignmentJoin
+	args := []interface{}{}
+	if branchID != "" {
+		query += ` WHERE tua.branch_id = ?`
+		args = append(args, branchID)
+	}
+	if err := r.raw.NewRaw(query, args...).Scan(ctx, &rows); err != nil {
+		return nil, err
+	}
+	result := make([]*model.TenantUserAssignment, len(rows))
+	for i, row := range rows {
+		result[i] = toAssignmentModel(row)
+	}
+	return result, nil
 }
 
 func (r *TenantRepo) FindRoleByID(ctx context.Context, id string) (*db.BunTenantRole, error) {

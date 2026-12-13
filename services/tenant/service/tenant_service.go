@@ -560,6 +560,18 @@ func (s *TenantService) ListAssignmentsByBranch(ctx context.Context, branchID st
 	return s.tenantRepo.FindAssignmentsByBranch(ctx, branchID)
 }
 
+// ListAllBranches returns every branch across all tenants, ignoring header
+// tenant scoping. Callers must require platform admin (super_admin).
+func (s *TenantService) ListAllBranches(ctx context.Context) ([]*db.BunBranch, error) {
+	return s.tenantRepo.ListAllBranches(ctx)
+}
+
+// ListAllAssignments returns assignments across all tenants, optionally
+// filtered to one branch. Callers must require platform admin.
+func (s *TenantService) ListAllAssignments(ctx context.Context, branchID string) ([]*model.TenantUserAssignment, error) {
+	return s.tenantRepo.ListAllAssignments(ctx, branchID)
+}
+
 func (s *TenantService) ListInvitesByBranch(ctx context.Context, branchID string) ([]*model.TenantInvite, error) {
 	return s.tenantRepo.ListInvitesByBranch(ctx, branchID)
 }

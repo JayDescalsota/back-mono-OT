@@ -61,9 +61,14 @@ type fakeRepo struct {
 	activated         *activateCall
 	deletedAssignment string
 
-	appByID   map[string]*db.BunApp
-	appByName *db.BunApp
-	apps      []*db.BunApp
+	appByID        map[string]*db.BunApp
+	appByName      *db.BunApp
+	appRoles       []*db.BunAppRole
+	appPerms       []*db.BunAppPermission
+	appRolePerms   []*db.BunAppRolePermission
+	apps           []*db.BunApp
+	allBranches    []*db.BunBranch
+	allAssignments []*model.TenantUserAssignment
 }
 
 type upsertCall struct {
@@ -191,6 +196,78 @@ func (f *fakeRepo) FindAppByName(ctx context.Context, name string) (*db.BunApp, 
 }
 func (f *fakeRepo) ListApps(ctx context.Context) ([]*db.BunApp, error) {
 	return f.apps, nil
+}
+
+// testAppBlueprints returns a compact blueprint fixture: 2 roles, a handful
+// of permission definitions, and grants covering the assessments/page-module
+// cases the seed tests assert on.
+func testAppBlueprints() (roles []*db.BunAppRole, perms []*db.BunAppPermission, grants []*db.BunAppRolePermission) {
+	roles = []*db.BunAppRole{
+		{ID: "ar1", AppID: "app1", Name: "branch_admin", SortOrder: 0},
+		{ID: "ar2", AppID: "app1", Name: "therapist", SortOrder: 1},
+	}
+	defs := [][4]string{
+		{"patient", "read", "branch", "View patients"},
+		{"patient", "write", "branch", "Manage patients"},
+		{"appointment", "read", "branch", "View appointments"},
+		{"appointment", "write", "branch", "Manage appointments"},
+		{"assessments", "access", "branch", "Open assessments"},
+		{"assessments", "read", "branch", "View assessments"},
+		{"assessments", "write", "branch", "Edit assessments"},
+		{"assessments", "delete", "branch", "Remove assessments"},
+		{"admin.templates", "access", "branch", "Open templates"},
+		{"admin.templates", "read", "branch", "View templates"},
+		{"admin.templates", "write", "branch", "Edit templates"},
+		{"admin.templates", "delete", "branch", "Archive templates"},
+	}
+	for i, d := range defs {
+		perms = append(perms, &db.BunAppPermission{
+			ID: `bp-` + string(rune('a'+i)), AppID: "app1",
+			Resource: d[0], Action: d[1], Scope: d[2],
+			Description: &defs[i][3],
+		})
+	}
+	for _, p := range perms {
+		grants = append(grants, &db.BunAppRolePermission{
+			AppID: "app1", RoleName: "branch_admin",
+			Resource: p.Resource, Action: p.Action, Scope: p.Scope,
+		})
+	}
+	for _, p := range perms {
+		if p.Resource != "assessments" && p.Resource != "patient" && p.Resource != "appointment" {
+			continue
+		}
+		grants = append(grants, &db.BunAppRolePermission{
+			AppID: "app1", RoleName: "therapist",
+			Resource: p.Resource, Action: p.Action, Scope: p.Scope,
+		})
+	}
+	return roles, perms, grants
+}
+
+func (f *fakeRepo) ListAppRoles(ctx context.Context, appID string) ([]*db.BunAppRole, error) {
+	return f.appRoles, nil
+}
+func (f *fakeRepo) ListAppPermissions(ctx context.Context, appID string) ([]*db.BunAppPermission, error) {
+	return f.appPerms, nil
+}
+func (f *fakeRepo) ListAppRolePermissions(ctx context.Context, appID string) ([]*db.BunAppRolePermission, error) {
+	return f.appRolePerms, nil
+}
+func (f *fakeRepo) ListAllBranches(ctx context.Context) ([]*db.BunBranch, error) {
+	return f.allBranches, nil
+}
+func (f *fakeRepo) ListAllAssignments(ctx context.Context, branchID string) ([]*model.TenantUserAssignment, error) {
+	if branchID == "" {
+		return f.allAssignments, nil
+	}
+	var out []*model.TenantUserAssignment
+	for _, a := range f.allAssignments {
+		if a.Branch != nil && a.Branch.ID == branchID {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }
 func (f *fakeRepo) FindBranchByID(ctx context.Context, id string) (*db.BunBranch, error) {
 	if f.findBranch != nil {
@@ -401,6 +478,7 @@ func TestCreateTenantRoleBranchNotFound(t *testing.T) {
 
 func TestSetRolePermissionsResolvesResourceActionRefs(t *testing.T) {
 	f := &fakeRepo{
+		appByName: &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},
 		listPerms: func(branchID string) ([]*db.BunTenantPermission, error) {
 			if branchID != "b1" {
 				t.Fatalf("lookup scoped to role branch, got %q", branchID)
@@ -423,6 +501,7 @@ func TestSetRolePermissionsResolvesResourceActionRefs(t *testing.T) {
 
 func TestSetRolePermissionsUnknownRef(t *testing.T) {
 	f := &fakeRepo{
+		appByName: &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},
 		listPerms: func(branchID string) ([]*db.BunTenantPermission, error) {
 			return []*db.BunTenantPermission{{ID: "p1", Resource: "patient", Action: "read"}}, nil
 		},
@@ -440,6 +519,7 @@ func TestSetRolePermissionsUnknownRef(t *testing.T) {
 
 func TestSetRolePermissionsPreservesUnmanagedPermissions(t *testing.T) {
 	f := &fakeRepo{
+		appByName: &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},
 		listPerms: func(branchID string) ([]*db.BunTenantPermission, error) {
 			return []*db.BunTenantPermission{{ID: "p-pat-access", Resource: "patients", Action: "access"}}, nil
 		},
@@ -457,12 +537,14 @@ func TestSetRolePermissionsPreservesUnmanagedPermissions(t *testing.T) {
 }
 
 func TestSetRolePermissionsAcceptsUUIDs(t *testing.T) {
-	f := &fakeRepo{findPerm: func(ctx context.Context, id string) (*db.BunTenantPermission, error) {
-		if id != "p-uuid-1" {
-			return nil, nil
-		}
-		return &db.BunTenantPermission{ID: id}, nil
-	}}
+	f := &fakeRepo{
+		appByName: &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},
+		findPerm: func(ctx context.Context, id string) (*db.BunTenantPermission, error) {
+			if id != "p-uuid-1" {
+				return nil, nil
+			}
+			return &db.BunTenantPermission{ID: id}, nil
+		}}
 	svc, _, _ := newSvc(f)
 	if _, err := svc.SetRolePermissions(context.Background(), "r1", []string{"p-uuid-1"}); err != nil {
 		t.Fatalf("SetRolePermissions: %v", err)
@@ -482,63 +564,72 @@ func TestSetRolePermissionsRoleNotFound(t *testing.T) {
 	}
 }
 
-func TestSeedBranchDefaultsIncludePageModulePermissions(t *testing.T) {
-	f := &fakeRepo{}
+func TestSeedBranchDefaultsBlueprintRolesAndMappings(t *testing.T) {
+	roles, perms, grants := testAppBlueprints()
+	mapped := map[string][]string{}
+	f := &fakeRepo{
+		appByName:    &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},
+		appRoles:     roles,
+		appPerms:     perms,
+		appRolePerms: grants,
+		replacePerms: func(roleID string, ids []string) error {
+			mapped[roleID] = append([]string(nil), ids...)
+			return nil
+		},
+	}
 	svc, _, _ := newSvc(f)
 	if _, err := svc.SeedBranchDefaults(context.Background(), "b1"); err != nil {
 		t.Fatalf("SeedBranchDefaults: %v", err)
 	}
-	seeded := map[string]string{}
+	// Every blueprint definition must be ensured.
+	if len(f.createdPerms) != len(perms) {
+		t.Fatalf("expected %d permission definitions, got %d", len(perms), len(f.createdPerms))
+	}
+	// createdPerms carry branch linkage for the seeded branch.
 	for _, p := range f.createdPerms {
-		if p.Resource == "assessments" {
-			seeded[p.Action] = p.ID
+		if p.BranchID == nil || *p.BranchID != "b1" {
+			t.Fatalf("permission %s not linked to branch b1", p.ID)
 		}
 	}
-	for _, action := range []string{"access", "read", "write", "delete"} {
-		id, ok := seeded[action]
-		if !ok {
-			t.Fatalf("assessments %q definition was not seeded", action)
-		}
+	// branch_admin (created during seeding) maps the whole catalog,
+	// including page-module definitions like admin.templates.
+	adminID := ""
+	if f.createdRole != nil {
+		adminID = f.createdRole.ID
+	}
+	adminMapped := mapped[adminID]
+	byRef := map[string]string{}
+	for _, p := range f.createdPerms {
+		byRef[p.Resource+"\x00"+p.Action+"\x00"+p.Scope] = p.ID
+	}
+	if len(adminMapped) != len(perms) {
+		t.Fatalf("branch_admin mapped %d perms, want %d", len(adminMapped), len(perms))
+	}
+	for _, want := range []string{"assessments\x00delete\x00branch", "admin.templates\x00write\x00branch"} {
 		found := false
-		for _, rid := range f.replacedPerms {
-			if rid == id {
+		for _, id := range adminMapped {
+			if id == byRef[want] {
 				found = true
 				break
 			}
 		}
 		if !found {
-			t.Fatalf("assessments %q not in default role mapping: %v", action, f.replacedPerms)
+			t.Fatalf("branch_admin mapping missing %q", want)
 		}
 	}
-	templatePermissions := map[string]string{}
-	for _, p := range f.createdPerms {
-		if p.Resource == "admin.templates" {
-			templatePermissions[p.Action] = p.ID
-		}
-	}
-	for _, action := range []string{"access", "read", "write", "delete"} {
-		id, ok := templatePermissions[action]
-		if !ok {
-			t.Fatalf("admin.templates %q definition was not seeded", action)
-		}
-		if !containsString(f.replacedPerms, id) {
-			t.Fatalf("admin.templates %q not in default role mapping", action)
-		}
-	}
-	servicePermissions := map[string]string{}
-	for _, p := range f.createdPerms {
-		if p.Resource == "admin.services" {
-			servicePermissions[p.Action] = p.ID
-		}
+	// therapist (pre-existing stub r1, no permissions) gets exactly its
+	// blueprint grants: patient/appointment read+write and full assessments.
+	therapistMapped := mapped["r1"]
+	if len(therapistMapped) != 8 {
+		t.Fatalf("therapist mapped %d perms, want 8: %v", len(therapistMapped), therapistMapped)
 	}
 	for _, action := range []string{"access", "read", "write", "delete"} {
-		id, ok := servicePermissions[action]
-		if !ok {
-			t.Fatalf("admin.services %q definition was not seeded", action)
+		if !containsString(therapistMapped, byRef["assessments\x00"+action+"\x00branch"]) {
+			t.Fatalf("therapist mapping missing assessments %q", action)
 		}
-		if !containsString(f.replacedPerms, id) {
-			t.Fatalf("admin.services %q not in default role mapping", action)
-		}
+	}
+	if containsString(therapistMapped, byRef["admin.templates\x00read\x00branch"]) {
+		t.Fatal("therapist mapping must not include admin.templates")
 	}
 }
 

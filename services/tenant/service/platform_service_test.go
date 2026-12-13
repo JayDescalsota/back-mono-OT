@@ -9,7 +9,6 @@ import (
 
 	"github.com/clinicmanager/services/tenant/db"
 	"github.com/clinicmanager/services/tenant/graph/model"
-	"github.com/clinicmanager/services/tenant/service"
 )
 
 func testTenant() *db.BunTenant {
@@ -104,9 +103,13 @@ func TestListTenantsSearchAndPaging(t *testing.T) {
 }
 
 func TestCreateBranchSeedsDefaults(t *testing.T) {
+	roles, perms, grants := testAppBlueprints()
 	f := &fakeRepo{
-		tenantByID: testTenant(),
-		appByName:  &db.BunApp{ID: "a0000000-0001-4000-8000-000000000001", Name: "clinic-web", DisplayName: "Clinic"},
+		tenantByID:   testTenant(),
+		appByName:    &db.BunApp{ID: "a0000000-0001-4000-8000-000000000001", Name: "clinic-web", DisplayName: "Clinic"},
+		appRoles:     roles,
+		appPerms:     perms,
+		appRolePerms: grants,
 	}
 	svc, _, _ := newSvc(f)
 
@@ -120,17 +123,17 @@ func TestCreateBranchSeedsDefaults(t *testing.T) {
 	if branch.TenantID != "t1" || branch.Timezone != "Asia/Manila" || !branch.IsActive {
 		t.Fatalf("branch fields wrong: %+v", branch)
 	}
-	// Seeding: 6 missing roles created (therapist stub already exists in fake),
-	// all permission definitions (base + module-access + module-level seeds),
-	// and the empty therapist role gets mapped.
+	// Seeding: missing blueprint roles created (therapist stub already exists
+	// in fake), all blueprint permission definitions, and the empty
+	// therapist role gets its blueprint mapping.
 	if f.createdRole == nil {
 		t.Fatal("expected missing branch roles to be created")
 	}
 	if f.createdRole.IsSystemRole {
 		t.Fatal("seeded branch roles must not be system roles")
 	}
-	if want := service.SeedPermissionDefinitionCount(); len(f.createdPerms) != want {
-		t.Fatalf("expected %d permission definitions, got %d", want, len(f.createdPerms))
+	if len(f.createdPerms) != len(perms) {
+		t.Fatalf("expected %d permission definitions, got %d", len(perms), len(f.createdPerms))
 	}
 	if len(f.replacedPerms) == 0 {
 		t.Fatal("expected default mapping for the permission-less therapist role")
@@ -199,26 +202,88 @@ func TestListApps(t *testing.T) {
 	}
 }
 
+func TestListAllBranches(t *testing.T) {
+	want := []*db.BunBranch{
+		{ID: "b1", TenantID: "t1", Name: "Branch A1", AppID: "app1"},
+		{ID: "b2", TenantID: "t2", Name: "Branch B1", AppID: "app2"},
+	}
+	f := &fakeRepo{allBranches: want}
+	svc, _, _ := newSvc(f)
+	got, err := svc.ListAllBranches(context.Background())
+	if err != nil || len(got) != 2 {
+		t.Fatalf("ListAllBranches: %+v %v", got, err)
+	}
+}
+
+func TestListAllAssignments(t *testing.T) {
+	a1 := testAssignment()
+	a1.ID = "a1"
+	a2 := testAssignment()
+	a2.ID = "a2"
+	a2.Branch = &db.BunBranch{ID: "b9", Name: "Other"}
+	f := &fakeRepo{allAssignments: []*model.TenantUserAssignment{a1, a2}}
+	svc, _, _ := newSvc(f)
+	all, err := svc.ListAllAssignments(context.Background(), "")
+	if err != nil || len(all) != 2 {
+		t.Fatalf("ListAllAssignments unfiltered: %+v %v", all, err)
+	}
+	filtered, err := svc.ListAllAssignments(context.Background(), "b1")
+	if err != nil || len(filtered) != 1 || filtered[0].ID != "a1" {
+		t.Fatalf("ListAllAssignments filtered: %+v %v", filtered, err)
+	}
+}
+
 func TestSeedBranchDefaultsSkipsMappedRoles(t *testing.T) {
-	perms := []*db.BunTenantPermission{{ID: "p1", Resource: "patient", Action: "read"}}
-	f := &fakeRepo{permsByRole: map[string][]*db.BunTenantPermission{"r1": perms}}
+	_, perms, grants := testAppBlueprints()
+	roles := []*db.BunAppRole{
+		{ID: "ar1", AppID: "app1", Name: "branch_admin", SortOrder: 0},
+		{ID: "ar2", AppID: "app1", Name: "therapist", SortOrder: 1},
+		{ID: "ar3", AppID: "app1", Name: "guardian", SortOrder: 2},
+		{ID: "ar4", AppID: "app1", Name: "assistant_ot", SortOrder: 3},
+		{ID: "ar5", AppID: "app1", Name: "front_desk", SortOrder: 4},
+		{ID: "ar6", AppID: "app1", Name: "hr_manager", SortOrder: 5},
+		{ID: "ar7", AppID: "app1", Name: "executive", SortOrder: 6},
+	}
+	therapistGrants := grants // therapist subset already covered
+	_ = therapistGrants
+	permsByRole := map[string][]*db.BunTenantPermission{"r1": {{ID: "p1", Resource: "patient", Action: "read"}}}
+	var allMapped [][]string
+	f := &fakeRepo{
+		permsByRole:  permsByRole,
+		appByName:    &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},
+		appRoles:     roles,
+		appPerms:     perms,
+		appRolePerms: grants,
+		replacePerms: func(roleID string, ids []string) error {
+			allMapped = append(allMapped, append([]string(nil), ids...))
+			return nil
+		},
+	}
 	svc, _, _ := newSvc(f)
 
-	roles, err := svc.SeedBranchDefaults(context.Background(), "b1")
+	seeded, err := svc.SeedBranchDefaults(context.Background(), "b1")
 	if err != nil {
 		t.Fatalf("SeedBranchDefaults: %v", err)
 	}
-	if len(roles) != 7 {
-		t.Fatalf("expected all 7 standard branch roles back, got %d", len(roles))
+	if len(seeded) != 7 {
+		t.Fatalf("expected all 7 standard branch roles back, got %d", len(seeded))
 	}
 	// Therapist already mapped in the fake: must not be re-mapped.
-	for _, id := range f.replacedPerms {
-		if id == "p1" {
-			t.Fatal("must not remap a role that already has permissions")
+	for _, ids := range allMapped {
+		for _, id := range ids {
+			if id == "p1" {
+				t.Fatal("must not remap a role that already has permissions")
+			}
 		}
 	}
-	// But the other six roles were created fresh with empty perms → mapped.
-	if len(f.replacedPerms) == 0 {
+	// But the other roles were created fresh with empty perms → mapped.
+	nonEmpty := false
+	for _, ids := range allMapped {
+		if len(ids) > 0 {
+			nonEmpty = true
+		}
+	}
+	if !nonEmpty {
 		t.Fatal("expected mapping for freshly created roles")
 	}
 }

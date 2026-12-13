@@ -1622,6 +1622,30 @@ func (r *queryResolver) AssignmentsByUser(ctx context.Context, userID string) ([
 	return fromSvc[[]*model.TenantUserAssignment](aa)
 }
 
+// AllBranches is the resolver for the allBranches field.
+func (r *queryResolver) AllBranches(ctx context.Context) ([]*db2.BunBranch, error) {
+	if err := r.Resolver.requirePlatformAdmin(ctx); err != nil {
+		return nil, err
+	}
+	return r.TenantService.ListAllBranches(ctx)
+}
+
+// AllAssignments is the resolver for the allAssignments field.
+func (r *queryResolver) AllAssignments(ctx context.Context, branchID *string) ([]*model.TenantUserAssignment, error) {
+	if err := r.Resolver.requirePlatformAdmin(ctx); err != nil {
+		return nil, err
+	}
+	filter := ""
+	if branchID != nil {
+		filter = *branchID
+	}
+	aa, err := r.TenantService.ListAllAssignments(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	return fromSvc[[]*model.TenantUserAssignment](aa)
+}
+
 // InvitesByBranch is the resolver for the invitesByBranch field.
 func (r *queryResolver) InvitesByBranch(ctx context.Context, branchID string) ([]*model.TenantInvite, error) {
 	inv, err := r.TenantService.ListInvitesByBranch(ctx, branchID)

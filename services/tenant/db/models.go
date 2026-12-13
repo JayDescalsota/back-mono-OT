@@ -73,6 +73,44 @@ type BunApp struct {
 
 func (BunApp) IsEntity() {}
 
+// BunAppRole is one row of the per-app seed blueprint: a default role every
+// new branch of the app receives.
+type BunAppRole struct {
+	bun.BaseModel `bun:"table:tenant_app_roles"`
+
+	ID          string  `bun:"id,pk"              json:"id"`
+	AppID       string  `bun:"app_id,notnull"     json:"appId"`
+	Name        string  `bun:"name,notnull"       json:"name"`
+	Description *string `bun:"description"        json:"description,omitempty"`
+	SortOrder   int     `bun:"sort_order,notnull" json:"sortOrder"`
+}
+
+// BunAppPermission is one row of the per-app seed blueprint: a permission
+// definition every new branch of the app receives.
+type BunAppPermission struct {
+	bun.BaseModel `bun:"table:tenant_app_permissions"`
+
+	ID          string  `bun:"id,pk"           json:"id"`
+	AppID       string  `bun:"app_id,notnull"  json:"appId"`
+	Resource    string  `bun:"resource,notnull" json:"resource"`
+	Action      string  `bun:"action,notnull"  json:"action"`
+	Scope       string  `bun:"scope,notnull"   json:"scope"`
+	Description *string `bun:"description"     json:"description,omitempty"`
+}
+
+// BunAppRolePermission is one row of the per-app seed blueprint: a default
+// (role, permission) grant applied to matching roles at branch creation.
+type BunAppRolePermission struct {
+	bun.BaseModel `bun:"table:tenant_app_role_permissions"`
+
+	ID       string `bun:"id,pk"            json:"id"`
+	AppID    string `bun:"app_id,notnull"   json:"appId"`
+	RoleName string `bun:"role_name,notnull" json:"roleName"`
+	Resource string `bun:"resource,notnull" json:"resource"`
+	Action   string `bun:"action,notnull"   json:"action"`
+	Scope    string `bun:"scope,notnull"    json:"scope"`
+}
+
 type BunAddress struct {
 	bun.BaseModel `bun:"table:tenant_addresses"`
 

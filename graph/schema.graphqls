@@ -1087,6 +1087,8 @@ type Query {
   appointmentFormSubmissions(appointmentId: ID!): [AppointmentFormSubmission!]!
   myAssignments: [TenantUserAssignment!]!
   assignmentsByUser(userId: ID!): [TenantUserAssignment!]!
+  allBranches: [Branch!]!
+  allAssignments(branchId: ID): [TenantUserAssignment!]!
   invitesByBranch(branchId: ID!): [TenantInvite!]!
   assignmentsByBranch(branchId: ID!): [TenantUserAssignment!]!
   inviteByToken(token: String!): TenantInvite
