@@ -17,6 +17,7 @@ import (
 	"github.com/clinicmanager/graph/generated"
 	"github.com/clinicmanager/services/audit/repository"
 	gwratelimit "github.com/clinicmanager/services/gateway/middleware"
+	tenantmodel "github.com/clinicmanager/services/tenant/graph/model"
 	sharedCtx "github.com/clinicmanager/shared/context"
 	"github.com/clinicmanager/shared/logbuf"
 	"github.com/clinicmanager/shared/logger"
@@ -26,10 +27,12 @@ import (
 // newHTTPServer registers every route, then wraps them in middleware.
 // Read the wrapping bottom-up: the LAST wrapper listed is the FIRST to run.
 //
-//	withCORS → recovery → rate limit → auth context → enriched logging → audit → routes
+//	withCORS → recovery → rate limit → auth context → user scope → enriched logging → audit → routes
 //
 // So a request passes CORS preflight, crash protection, abuse protection,
-// login detection (JWT → userId in context and x-user-id header), enriched
+// login detection (JWT → userId in context and x-user-id header; any
+// client-supplied x-user-id is discarded), workspace validation (claimed
+// tenant/branch must be one of the user's active assignments), enriched
 // logging (ring buffer), then audit logging (async DB), then the handler.
 //
 // Auth MUST run before audit and logging: both read x-user-id from the
@@ -56,9 +59,10 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client, aud
 	))
 
 	// Admin activity log viewer: paginated queries against user_activity_logs.
-	// Authenticated via JWT.
+	// Authenticated via JWT AND restricted to the super_admin app role (checked
+	// against the database, never the JWT) — the log spans every tenant.
 	mux.Handle("GET /admin/activity", withAuthContext(
-		http.HandlerFunc(adminActivityHandler(auditOutbox, ring)),
+		http.HandlerFunc(adminActivityHandler(auditOutbox, ring, services.Users)),
 		cfg.JWTSecret,
 	))
 
@@ -96,15 +100,17 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client, aud
 	mux.HandleFunc("POST /webhooks/paymongo", paymongoWebhookHandler(services.Payments))
 
 	// Realtime chat stream. Browsers hold this connection open and receive
-	// one event per new message. ?userId=… decides whose messages to send.
+	// one event per new message. EventSource cannot set headers, so the JWT
+	// arrives as ?token=… and is verified here; ?userId=… must match the
+	// token's identity — streams are never opened for another user.
 	mux.HandleFunc("GET /sse/messages", func(w http.ResponseWriter, r *http.Request) {
-		sseHandler(w, r, redisClient)
+		sseHandler(w, r, redisClient, cfg.JWTSecret)
 	})
 
 	// Realtime notification stream. Same idea as chat: the browser holds the
 	// connection open and receives one event per notification for that user.
 	mux.HandleFunc("GET /sse/notifications", func(w http.ResponseWriter, r *http.Request) {
-		notificationSSEHandler(w, r, redisClient)
+		notificationSSEHandler(w, r, redisClient, cfg.JWTSecret)
 	})
 
 	// Wrap the entire mux with the Tenant middleware so it reads x-tenant-id,
@@ -114,13 +120,17 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client, aud
 	muxHandler := sharedCtx.Tenant(mux)
 
 	// Chain (outermost → innermost):
-	//   CORS → Recovery → RateLimiter → AuthContext → EnrichedLogging → Audit → Tenant → mux
+	//   CORS → Recovery → RateLimiter → AuthContext → UserScope → EnrichedLogging → Audit → Tenant → mux
 	// Audit and logging read x-user-id from the header, so both must execute
 	// AFTER withAuthContext — meaning withAuthContext must WRAP them, not
-	// be wrapped by them.
+	// be wrapped by them. UserScope runs right after auth so the verified
+	// user ID is available while the tenant/branch headers are still raw.
 	var app http.Handler = muxHandler
 	app = middleware.AuditMiddleware(auditOutbox, ring)(app)
 	app = middleware.EnrichedLoggingMiddleware(ring)(app)
+	app = withUserScope(app, services.Tenants.GetAssignmentsByUser, func(ctx context.Context, userID string) bool {
+		return services.Users.RequireSuperAdmin(ctx) == nil
+	})
 	app = withAuthContext(app, cfg.JWTSecret)
 	app = gwratelimit.NewRateLimiter(100, time.Minute).Limit(app)
 	app = middleware.RecoveryMiddleware(app)
@@ -174,6 +184,15 @@ func validateToken(r *http.Request, secret string) *authClaims {
 	if tokenString == header {
 		return nil // header missing, or not a Bearer token
 	}
+	return parseClaims(tokenString, secret)
+}
+
+// parseClaims verifies a signed JWT string and returns its claims, or nil
+// when the token is missing, malformed, or signed with the wrong key.
+func parseClaims(tokenString, secret string) *authClaims {
+	if tokenString == "" {
+		return nil
+	}
 	token, err := jwt.ParseWithClaims(tokenString, &authClaims{}, func(token *jwt.Token) (any, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, jwt.ErrSignatureInvalid
@@ -194,13 +213,80 @@ func validateToken(r *http.Request, secret string) *authClaims {
 // and stores their ID in the request context, where services read it back
 // via context.UserIDFromCtx. No token = anonymous request, which is fine
 // for public routes like /login and /verify.
+//
+// The client-supplied x-user-id header is ALWAYS discarded first: identity
+// comes only from a verified JWT. Without this strip, an anonymous caller
+// could set "x-user-id: <victim>" and every resolver downstream (which
+// trusts the header via the Tenant middleware) would act as the victim —
+// including overwriting their E2EE public key.
 func withAuthContext(next http.Handler, secret string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Del("x-user-id")
 		if claims := validateToken(r, secret); claims != nil && claims.UserID != "" {
 			r.Header.Set("x-user-id", claims.UserID)
 			r = r.WithContext(sharedCtx.SetUserID(r.Context(), claims.UserID))
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// withUserScope validates the caller's claimed x-tenant-id / x-branch-id
+// headers against their ACTIVE tenant assignments. A logged-in user may only
+// operate inside a tenant/branch they are actually assigned to; claiming any
+// other pair is refused with 403 instead of being trusted for DB scoping.
+//
+// Runs AFTER withAuthContext (needs the verified user ID) and BEFORE the
+// Tenant middleware (which copies these headers into the request context).
+// Requests without tenant/branch headers pass through untouched — public
+// routes are unaffected, and tenant-requiring resolvers already reject an
+// empty tenant themselves.
+//
+// Platform admins are the one exception: the superadmin UI deliberately acts
+// on branches the admin is NOT assigned to, so when no assignment matches we
+// fall through to isSuperAdmin and let genuine super_admins through. The
+// role check is only paid for on a mismatch — normal users whose tenant
+// matches never trigger it.
+func withUserScope(
+	next http.Handler,
+	assignments func(ctx context.Context, userID string) ([]*tenantmodel.TenantUserAssignment, error),
+	isSuperAdmin func(ctx context.Context, userID string) bool,
+) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		userID := sharedCtx.UserIDFromCtx(r.Context())
+		tenantID := r.Header.Get("x-tenant-id")
+		branchID := r.Header.Get("x-branch-id")
+		if userID == "" || (tenantID == "" && branchID == "") {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		list, err := assignments(r.Context(), userID)
+		if err != nil {
+			logger.Error(r.Context(), "scope validation: assignment lookup failed", "error", err.Error())
+			http.Error(w, `{"errors":[{"message":"could not validate your workspace access"}]}`, http.StatusInternalServerError)
+			return
+		}
+
+		for _, a := range list {
+			if !a.IsActive || a.Tenant == nil || a.Branch == nil {
+				continue
+			}
+			tenantOK := tenantID == "" || a.Tenant.ID == tenantID
+			branchOK := branchID == "" || a.Branch.ID == branchID
+			if tenantOK && branchOK {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+
+		// No assignment matches the claimed workspace. Allow it only for a
+		// genuine super_admin (checked against the database, never the JWT).
+		if isSuperAdmin(r.Context(), userID) {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		http.Error(w, `{"errors":[{"message":"you are not assigned to this workspace"}]}`, http.StatusForbidden)
 	})
 }
 

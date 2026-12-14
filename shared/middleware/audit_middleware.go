@@ -267,6 +267,7 @@ var (
 		"password", "passwd", "pwd",
 		"secret", "token", "credential", "auth",
 		"apikey", "api_key", "access_key", "private_key", "signing_key",
+		"encrypted_key", "nonce",
 		"cvv", "cvc",
 		"credit_card", "creditcard", "card_number", "cardnumber",
 		"iban",
@@ -342,33 +343,55 @@ var fullRedactOps = map[string]bool{
 	"createPlatformUser": true, // CreatePlatformUserInput.password
 }
 
+// contentOps lists mutations whose "body" field carries chat message
+// content. The value is ciphertext today (and plaintext for any legacy or
+// injected message), but storing it at rest would duplicate the messages
+// database into the audit trail — key-level redaction covers the wrapped
+// E2EE keys and nonces; this covers the message payload itself.
+var contentOps = map[string]bool{
+	"sendMessage": true,
+}
+
+// carriesMessageContent reports whether a (possibly batched, "+"-joined)
+// operation name includes a mutation that carries message content.
+func carriesMessageContent(opName string) bool {
+	for _, part := range strings.Split(opName, "+") {
+		if contentOps[part] {
+			return true
+		}
+	}
+	return false
+}
+
 // auditBodies returns the request and response payloads to store for an
 // audited mutation. Full-redact ops get the marker verbatim; everything
-// else gets key-level + JWT sanitization.
+// else gets key-level + JWT sanitization, plus message-body redaction for
+// ops that carry chat content.
 func auditBodies(opName string, reqBody, respBody []byte) ([]byte, []byte) {
 	if fullRedactOps[opName] {
 		return []byte(`"[REDACTED]"`), []byte(`"[REDACTED]"`)
 	}
-	return sanitizeBody(reqBody), sanitizeBody(respBody)
+	redactContent := carriesMessageContent(opName)
+	return sanitizeBody(reqBody, redactContent), sanitizeBody(respBody, redactContent)
 }
 
 // sanitizeBody redacts credential-like values from a captured payload before
 // it is stored. The payload shape is preserved — keys and non-sensitive
 // values are kept, only credential-like values are replaced with
-// "[REDACTED]".
+// "[REDACTED]". When redactContent is true, "body" values are redacted too.
 //
 // The body is parsed as JSON and walked recursively so both the "variables"
 // object (JSON) and the embedded "query" string (GraphQL literals) are
 // covered. If the body is not valid JSON we fall back to a direct regex
 // over the raw bytes.
-func sanitizeBody(body []byte) []byte {
+func sanitizeBody(body []byte, redactContent bool) []byte {
 	if len(body) == 0 {
 		return body
 	}
 
 	var decoded any
 	if err := json.Unmarshal(body, &decoded); err == nil {
-		sanitized := sanitizeValue(decoded)
+		sanitized := sanitizeValue(decoded, redactContent)
 		if out, err := json.Marshal(sanitized); err == nil {
 			return out
 		}
@@ -379,20 +402,20 @@ func sanitizeBody(body []byte) []byte {
 	return sensitivePairRe.ReplaceAll(out, []byte(`$1$2$3: "[REDACTED]"`))
 }
 
-func sanitizeValue(v any) any {
+func sanitizeValue(v any, redactContent bool) any {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, val := range t {
-			if isSensitiveKey(k) {
+			if isSensitiveKey(k) || (redactContent && strings.EqualFold(k, "body")) {
 				t[k] = "[REDACTED]"
 				continue
 			}
-			t[k] = sanitizeValue(val)
+			t[k] = sanitizeValue(val, redactContent)
 		}
 		return t
 	case []any:
 		for i, val := range t {
-			t[i] = sanitizeValue(val)
+			t[i] = sanitizeValue(val, redactContent)
 		}
 		return t
 	case string:

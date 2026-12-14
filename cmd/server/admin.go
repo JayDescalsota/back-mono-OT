@@ -2,23 +2,37 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/clinicmanager/services/audit/repository"
+	userservice "github.com/clinicmanager/services/user/service"
 	"github.com/clinicmanager/shared/logbuf"
 	"github.com/clinicmanager/shared/logger"
+	sharedresp "github.com/clinicmanager/shared/response"
 )
 
 // adminActivityHandler serves paginated query results from the audit log.
-// Authenticated via JWT (same token as the frontend sends). Designed for
-// admin tooling — does not require an admin role check yet, but the route
-// is hidden behind /admin/ to signal its purpose.
-func adminActivityHandler(outbox *repository.Outbox, ring *logbuf.Ring) http.HandlerFunc {
+// Authenticated via JWT AND restricted to the super_admin app role (checked
+// against the database via RequireSuperAdmin, never the JWT) — the activity
+// log spans every tenant, so any authenticated user must not read it.
+func adminActivityHandler(outbox *repository.Outbox, ring *logbuf.Ring, users *userservice.UserService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+
+		if err := users.RequireSuperAdmin(r.Context()); err != nil {
+			var rerr *sharedresp.Error
+			status := http.StatusForbidden
+			if errors.As(err, &rerr) && rerr.Code == "UNAUTHORIZED" {
+				status = http.StatusUnauthorized
+			}
+			w.WriteHeader(status)
+			json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
 			return
 		}
 

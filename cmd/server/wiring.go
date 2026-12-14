@@ -311,7 +311,7 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 		Tenants:       tenants,
 		Patients:      patients,
 		Bookings:      bookings,
-		Messaging:     messagingservice.NewMessagingService(repos.Messaging, redisClient, messagingservice.NewEncryptor(cfg.MessageEncryptionKey)),
+		Messaging:     messagingservice.NewMessagingService(repos.Messaging, redisClient),
 		Payments:      payments,
 		Templates:     templates,
 		Notifications: notificationservice.NewNotificationService(repos.Notifications, redisClient),

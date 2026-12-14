@@ -180,7 +180,7 @@ func TestSanitizeBodyRedaction(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out := string(sanitizeBody([]byte(tc.body)))
+			out := string(sanitizeBody([]byte(tc.body), false))
 			for _, f := range tc.forbidden {
 				if strings.Contains(out, f) {
 					t.Fatalf("forbidden %q present in output: %s", f, out)
@@ -217,4 +217,42 @@ func TestAuditBodiesFullRedaction(t *testing.T) {
 	if !strings.Contains(string(gotResp), `"name":"N"`) || strings.Contains(string(gotResp), `"password":"p"`) {
 		t.Fatalf("non-redact op response body wrong: %s", gotResp)
 	}
+}
+
+// TestAuditBodiesE2EERedaction asserts that E2EE material never reaches the
+// audit trail: wrapped thread keys and nonces are redacted by key name for
+// every op, and the message "body" is redacted for sendMessage (including
+// inside batched operations) while other ops keep their body values.
+func TestAuditBodiesE2EERedaction(t *testing.T) {
+	createReq := []byte(`{"query":"mutation($i: ThreadInput!){createThread(input:$i){id}}","variables":{"i":{"title":"Chat","keys":[{"user_id":"u1","encrypted_key":"WRAPPED"},{"user_id":"u2","encrypted_key":"WRAPPED2"}]}}}`)
+	if out := string(mustAuditBodies(t, "createThread", createReq, nil)); strings.Contains(out, "WRAPPED") {
+		t.Fatalf("wrapped thread key leaked into audit log: %s", out)
+	}
+
+	sendReq := []byte(`{"query":"mutation($i: MessageInput!){sendMessage(input:$i){id}}","variables":{"i":{"thread_id":"t1","body":"CIIPHERT3XT","nonce":"Tk9OQ1E="}}}`)
+	gotReq, gotResp := auditBodies("sendMessage", sendReq, []byte(`{"data":{"sendMessage":{"id":"m1","body":"CIIPHERT3XT","nonce":"Tk9OQ1Q="}}}`))
+	if strings.Contains(string(gotReq), "CIIPHERT3XT") || strings.Contains(string(gotReq), "Tk9OQ1Q=") {
+		t.Fatalf("message body/nonce leaked into audit log: %s", gotReq)
+	}
+	if strings.Contains(string(gotResp), "CIIPHERT3XT") || strings.Contains(string(gotResp), "Tk9OQ1Q=") {
+		t.Fatalf("message body/nonce leaked into audit response: %s", gotResp)
+	}
+
+	// Batched ops redact content when any member carries message content.
+	batched, _ := auditBodies("sendMessage+markThreadRead", sendReq, nil)
+	if strings.Contains(string(batched), "CIIPHERT3XT") {
+		t.Fatalf("batched sendMessage body leaked: %s", batched)
+	}
+
+	// A non-message op keeps its body value (e.g. template body).
+	other := []byte(`{"variables":{"body":"template content"}}`)
+	if out := string(mustAuditBodies(t, "saveFormTemplate", other, nil)); !strings.Contains(out, "template content") {
+		t.Fatalf("non-message op body should be preserved, got: %s", out)
+	}
+}
+
+func mustAuditBodies(t *testing.T, op string, req, resp []byte) []byte {
+	t.Helper()
+	gotReq, _ := auditBodies(op, req, resp)
+	return gotReq
 }

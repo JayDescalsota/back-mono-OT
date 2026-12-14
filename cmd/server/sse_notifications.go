@@ -32,18 +32,17 @@ func isTimeout(err error) bool {
 	return false
 }
 
-func notificationSSEHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Client) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+func notificationSSEHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Client, secret string) {
+	// CORS is handled globally by withCORS; do NOT stamp
+	// Access-Control-Allow-Origin: * here.
 
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 
-	userID := r.URL.Query().Get("userId")
-	if userID == "" {
-		http.Error(w, "userId query parameter required", http.StatusBadRequest)
+	userID, ok := sseAuth(w, r, secret)
+	if !ok {
 		return
 	}
 	// Browsers resend Last-Event-ID automatically when an EventSource

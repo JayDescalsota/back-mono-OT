@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -27,18 +28,52 @@ import (
 // redisChatStream is the Redis stream every sent message is published to.
 const redisChatStream = "messaging:messages"
 
-func sseHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Client) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+// sseAuth verifies the caller for a realtime stream. EventSource cannot set
+// headers, so the JWT arrives as ?token=… (the Authorization header is also
+// accepted for non-browser clients). The verified identity MUST match the
+// ?userId=… parameter — otherwise anyone who knows a user UUID could open
+// their stream and read live + replayable message metadata.
+func sseAuth(w http.ResponseWriter, r *http.Request, secret string) (userID string, ok bool) {
+	tokenString := r.URL.Query().Get("token")
+	if tokenString == "" {
+		header := r.Header.Get("Authorization")
+		tokenString = strings.TrimPrefix(header, "Bearer ")
+		if tokenString == header {
+			tokenString = ""
+		}
+	}
+	if tokenString == "" {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return "", false
+	}
+	claims := parseClaims(tokenString, secret)
+	if claims == nil || claims.UserID == "" {
+		http.Error(w, "invalid or expired token", http.StatusUnauthorized)
+		return "", false
+	}
+	requested := r.URL.Query().Get("userId")
+	if requested == "" {
+		http.Error(w, "userId query parameter required", http.StatusBadRequest)
+		return "", false
+	}
+	if requested != claims.UserID {
+		http.Error(w, "userId does not match the authenticated user", http.StatusForbidden)
+		return "", false
+	}
+	return claims.UserID, true
+}
+
+func sseHandler(w http.ResponseWriter, r *http.Request, redisClient *redis.Client, secret string) {
+	// CORS is handled globally by withCORS (it echoes the request origin);
+	// do NOT stamp Access-Control-Allow-Origin: * here.
 
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 
-	userID := r.URL.Query().Get("userId")
-	if userID == "" {
-		http.Error(w, "userId query parameter required", http.StatusBadRequest)
+	userID, ok := sseAuth(w, r, secret)
+	if !ok {
 		return
 	}
 	lastID := r.URL.Query().Get("lastMessageId")

@@ -29,8 +29,6 @@ type Config struct {
 	RedisAddr string
 	// RedisPassword is usually empty for local development.
 	RedisPassword string
-	// MessageEncryptionKey encrypts chat message keys end-to-end.
-	MessageEncryptionKey string
 
 	// Payment gateway (PayMongo). Optional: the app boots without it, but
 	// top-ups fail until PAYMONGO_SECRET_KEY is set.
@@ -61,7 +59,6 @@ var requiredKeys = []string{
 	"JWT_SECRET",
 	"BASE_URL",
 	"REDIS_ADDR",
-	"MESSAGE_ENCRYPTION_KEY",
 	"GCS_SA_KEY_FILE",
 	"GCS_AVATAR_BUCKET",
 }
@@ -88,7 +85,6 @@ func mustLoadConfig() Config {
 		FrontendURL:            frontendURL,
 		RedisAddr:              env["REDIS_ADDR"],
 		RedisPassword:          os.Getenv("REDIS_PASSWORD"),
-		MessageEncryptionKey:   env["MESSAGE_ENCRYPTION_KEY"],
 		PayMongoSecretKey:      os.Getenv("PAYMONGO_SECRET_KEY"),
 		PayMongoWebhookSecret:  os.Getenv("PAYMONGO_WEBHOOK_SECRET"),
 		PayMongoPaymentMethods: splitCSV(os.Getenv("PAYMONGO_PAYMENT_METHODS")),

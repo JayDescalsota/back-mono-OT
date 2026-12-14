@@ -18,13 +18,12 @@ import (
 )
 
 type MessagingService struct {
-	Repo      *repository.MessagingRepository
-	Cache     *redis.Client
-	Encryptor *Encryptor
+	Repo  *repository.MessagingRepository
+	Cache *redis.Client
 }
 
-func NewMessagingService(repo *repository.MessagingRepository, cacheClient *redis.Client, encryptor *Encryptor) *MessagingService {
-	return &MessagingService{Repo: repo, Cache: cacheClient, Encryptor: encryptor}
+func NewMessagingService(repo *repository.MessagingRepository, cacheClient *redis.Client) *MessagingService {
+	return &MessagingService{Repo: repo, Cache: cacheClient}
 }
 
 func (s *MessagingService) cacheGet(ctx context.Context, key string, dest interface{}) (bool, error) {
@@ -64,7 +63,31 @@ func (s *MessagingService) cacheDel(ctx context.Context, keys ...string) {
 
 // Thread
 
+// requireActiveParticipant refuses the caller unless they are an ACTIVE
+// participant of the thread. Every thread-scoped read or mutation goes
+// through this so metadata (members, keys, title) is never enumerable by
+// non-members, and removed participants lose access immediately.
+func (s *MessagingService) requireActiveParticipant(ctx context.Context, threadID string) error {
+	tctx := sharedCtx.FromContext(ctx)
+	if tctx.UserID == "" {
+		return fmt.Errorf("user not authenticated")
+	}
+	participantIDs, err := s.Repo.FindParticipantIDsByThread(ctx, threadID)
+	if err != nil {
+		return err
+	}
+	for _, pid := range participantIDs {
+		if pid == tctx.UserID {
+			return nil
+		}
+	}
+	return fmt.Errorf("access denied: not a participant of this thread")
+}
+
 func (s *MessagingService) GetThreadByID(ctx context.Context, id string) (*db.BunMessageThread, error) {
+	if err := s.requireActiveParticipant(ctx, id); err != nil {
+		return nil, err
+	}
 	ck := cache.Key("messaging", "thread", id)
 	var cached db.BunMessageThread
 	if ok, _ := s.cacheGet(ctx, ck, &cached); ok {
@@ -80,11 +103,12 @@ func (s *MessagingService) GetThreadByID(ctx context.Context, id string) (*db.Bu
 
 func (s *MessagingService) GetThreadsByParticipant(ctx context.Context, participantID *string) ([]*db.BunMessageThread, error) {
 	tctx := sharedCtx.FromContext(ctx)
-	targetID := tctx.UserID
-	if participantID != nil && *participantID != "" {
-		targetID = *participantID
+	if tctx.UserID == "" {
+		return nil, fmt.Errorf("user not authenticated")
 	}
-	return s.Repo.FindThreadsByParticipant(ctx, targetID)
+	// The caller's OWN identity always wins: listing another user's threads
+	// is not allowed, so the participant_id argument is deliberately ignored.
+	return s.Repo.FindThreadsByParticipant(ctx, tctx.UserID)
 }
 
 var errDirectThreadAlreadyExists = errors.New("direct conversation already exists")
@@ -228,6 +252,9 @@ func (s *MessagingService) CreateThread(ctx context.Context, input model.ThreadI
 }
 
 func (s *MessagingService) UpdateThread(ctx context.Context, id string, input model.ThreadUpdateInput) (*db.BunMessageThread, error) {
+	if err := s.requireActiveParticipant(ctx, id); err != nil {
+		return nil, err
+	}
 	existing, err := s.Repo.FindThreadByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -252,6 +279,9 @@ func (s *MessagingService) UpdateThread(ctx context.Context, id string, input mo
 }
 
 func (s *MessagingService) DeleteThread(ctx context.Context, id string) (bool, error) {
+	if err := s.requireActiveParticipant(ctx, id); err != nil {
+		return false, err
+	}
 	existing, err := s.Repo.FindThreadByID(ctx, id)
 	if err != nil {
 		return false, err
@@ -286,25 +316,8 @@ func (s *MessagingService) GetMessageByID(ctx context.Context, id string) (*db.B
 }
 
 func (s *MessagingService) GetMessagesByThread(ctx context.Context, threadID string) ([]*db.BunMessage, error) {
-	tctx := sharedCtx.FromContext(ctx)
-	if tctx.UserID == "" {
-		return nil, fmt.Errorf("user not authenticated")
-	}
-
-	// Authorization check: User must be a participant of the thread
-	participantIDs, err := s.Repo.FindParticipantIDsByThread(ctx, threadID)
-	if err != nil {
+	if err := s.requireActiveParticipant(ctx, threadID); err != nil {
 		return nil, err
-	}
-	isParticipant := false
-	for _, pid := range participantIDs {
-		if pid == tctx.UserID {
-			isParticipant = true
-			break
-		}
-	}
-	if !isParticipant {
-		return nil, fmt.Errorf("access denied: not a participant of this thread")
 	}
 
 	msgs, err := s.Repo.FindMessagesByThread(ctx, threadID)
@@ -313,6 +326,14 @@ func (s *MessagingService) GetMessagesByThread(ctx context.Context, threadID str
 	}
 	return msgs, nil
 }
+
+// Message payload caps. Chat messages are short text encrypted with
+// AES-GCM; the caps stop a participant (or a spoofed client) from stuffing
+// unbounded blobs into the messages table and the Redis stream.
+const (
+	maxMessageBodyBytes = 64 * 1024 // base64 ciphertext of a chat message
+	maxMessageNonceLen  = 64        // base64 of a 12-byte GCM IV
+)
 
 func (s *MessagingService) SendMessage(ctx context.Context, input model.MessageInput) (*db.BunMessage, error) {
 	tctx := sharedCtx.FromContext(ctx)
@@ -323,20 +344,26 @@ func (s *MessagingService) SendMessage(ctx context.Context, input model.MessageI
 		return nil, fmt.Errorf("tenant not identified")
 	}
 
-	// Authorization check: User must be a participant of the thread
-	participantIDs, err := s.Repo.FindParticipantIDsByThread(ctx, input.ThreadID)
-	if err != nil {
+	// E2EE enforcement: every message must carry its AES-GCM nonce. A body
+	// without a nonce is plaintext, and plaintext messages would let any
+	// thread writer inject unencrypted content that clients render verbatim
+	// (bypassing encryption entirely). The body itself must also be present —
+	// an empty ciphertext carries no information and only pads the table.
+	if strings.TrimSpace(input.Body) == "" {
+		return nil, fmt.Errorf("message body is required")
+	}
+	if strings.TrimSpace(input.Nonce) == "" {
+		return nil, fmt.Errorf("nonce is required: messages must be encrypted end-to-end")
+	}
+	if len(input.Body) > maxMessageBodyBytes {
+		return nil, fmt.Errorf("message body exceeds the maximum size of %d bytes", maxMessageBodyBytes)
+	}
+	if len(input.Nonce) > maxMessageNonceLen {
+		return nil, fmt.Errorf("nonce exceeds the maximum size of %d bytes", maxMessageNonceLen)
+	}
+
+	if err := s.requireActiveParticipant(ctx, input.ThreadID); err != nil {
 		return nil, err
-	}
-	isParticipant := false
-	for _, pid := range participantIDs {
-		if pid == tctx.UserID {
-			isParticipant = true
-			break
-		}
-	}
-	if !isParticipant {
-		return nil, fmt.Errorf("cannot send message to a thread you are not a participant of")
 	}
 
 	now := time.Now()
@@ -410,12 +437,20 @@ func (s *MessagingService) DeleteMessage(ctx context.Context, id string) (bool, 
 // Participant
 
 func (s *MessagingService) GetParticipantsByThread(ctx context.Context, threadID string) ([]*db.BunMessageParticipant, error) {
+	if err := s.requireActiveParticipant(ctx, threadID); err != nil {
+		return nil, err
+	}
 	return s.Repo.FindParticipantsByThread(ctx, threadID)
 }
 
 func (s *MessagingService) AddParticipant(ctx context.Context, input model.ParticipantInput) (*db.BunMessageParticipant, error) {
 	tctx := sharedCtx.FromContext(ctx)
 	now := time.Now()
+
+	// Only an active participant of the thread may extend it.
+	if err := s.requireActiveParticipant(ctx, input.ThreadID); err != nil {
+		return nil, err
+	}
 
 	// Check if already a participant
 	existing, err := s.Repo.FindParticipantByThreadAndUser(ctx, input.ThreadID, input.ParticipantID)
@@ -464,6 +499,10 @@ func (s *MessagingService) RemoveParticipant(ctx context.Context, id string) (bo
 	if existing == nil {
 		return false, nil
 	}
+	// Only an active participant of the thread may remove members.
+	if err := s.requireActiveParticipant(ctx, existing.ThreadID); err != nil {
+		return false, err
+	}
 	existing.IsActive = false
 	existing.UpdatedAt = time.Now()
 	existing.UpdatedAction = "DELETE"
@@ -492,10 +531,17 @@ func (s *MessagingService) MarkThreadRead(ctx context.Context, threadID string) 
 
 // E2EE Key Methods
 
+// maxPublicKeyBytes bounds a registered JWK (an RSA-2048 JWK is ~700 bytes;
+// the cap stops unbounded strings from being stored per user).
+const maxPublicKeyBytes = 4096
+
 func (s *MessagingService) RegisterPublicKey(ctx context.Context, publicKey string) (bool, error) {
 	tctx := sharedCtx.FromContext(ctx)
 	if tctx.UserID == "" {
 		return false, fmt.Errorf("unauthenticated")
+	}
+	if err := validatePublicKeyJWK(publicKey); err != nil {
+		return false, err
 	}
 	m := &db.BunUserPublicKey{
 		UserID:    tctx.UserID,
@@ -506,6 +552,33 @@ func (s *MessagingService) RegisterPublicKey(ctx context.Context, publicKey stri
 		return false, err
 	}
 	return true, nil
+}
+
+// validatePublicKeyJWK enforces the shape the E2EE client actually produces:
+// a JSON Web Key with kty=RSA carrying a modulus (n) and exponent (e). It
+// rejects empty strings and arbitrary blobs so the key store only ever holds
+// keys the crypto layer can import. (It cannot prove possession of the
+// matching private key — that needs a challenge-response flow, tracked
+// separately.)
+func validatePublicKeyJWK(publicKey string) error {
+	if strings.TrimSpace(publicKey) == "" {
+		return fmt.Errorf("public key is required")
+	}
+	if len(publicKey) > maxPublicKeyBytes {
+		return fmt.Errorf("public key exceeds the maximum size of %d bytes", maxPublicKeyBytes)
+	}
+	var jwk struct {
+		Kty string `json:"kty"`
+		N   string `json:"n"`
+		E   string `json:"e"`
+	}
+	if err := json.Unmarshal([]byte(publicKey), &jwk); err != nil {
+		return fmt.Errorf("public key must be a JSON Web Key")
+	}
+	if !strings.EqualFold(jwk.Kty, "RSA") || jwk.N == "" || jwk.E == "" {
+		return fmt.Errorf("public key must be an RSA JWK with n and e")
+	}
+	return nil
 }
 
 func (s *MessagingService) GetUserPublicKey(ctx context.Context, userID string) (string, error) {
@@ -520,11 +593,13 @@ func (s *MessagingService) GetUserPublicKey(ctx context.Context, userID string) 
 }
 
 func (s *MessagingService) GetThreadKey(ctx context.Context, threadID string) (string, error) {
-	tctx := sharedCtx.FromContext(ctx)
-	if tctx.UserID == "" {
-		return "", fmt.Errorf("unauthenticated")
+	// Only ACTIVE participants may fetch the wrapped thread key. Without this
+	// check a removed participant keeps their key row forever and can still
+	// decrypt the whole conversation history.
+	if err := s.requireActiveParticipant(ctx, threadID); err != nil {
+		return "", err
 	}
-	m, err := s.Repo.FindThreadKey(ctx, threadID, tctx.UserID)
+	m, err := s.Repo.FindThreadKey(ctx, threadID, sharedCtx.UserIDFromCtx(ctx))
 	if err != nil {
 		return "", err
 	}
