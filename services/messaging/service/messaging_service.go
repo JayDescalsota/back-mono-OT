@@ -366,11 +366,23 @@ func (s *MessagingService) SendMessage(ctx context.Context, input model.MessageI
 		return nil, err
 	}
 
+	// New rows belong to the CONVERSATION's tenant, not the sender's active
+	// tenant: a cross-tenant member's reply must land in the same tenant as
+	// the thread, otherwise it fragments into the sender's tenant and becomes
+	// invisible to everyone else.
+	thread, err := s.Repo.FindThreadByID(ctx, input.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	if thread == nil {
+		return nil, fmt.Errorf("thread not found")
+	}
+
 	now := time.Now()
 
 	m := &db.BunMessage{
 		ID:            uuid.NewString(),
-		TenantID:      tctx.TenantID,
+		TenantID:      thread.TenantID,
 		ThreadID:      input.ThreadID,
 		SenderID:      tctx.UserID,
 		Body:          input.Body,
@@ -424,6 +436,10 @@ func (s *MessagingService) DeleteMessage(ctx context.Context, id string) (bool, 
 	if existing == nil {
 		return false, nil
 	}
+	// Only an active participant of the thread may delete its messages.
+	if err := s.requireActiveParticipant(ctx, existing.ThreadID); err != nil {
+		return false, err
+	}
 	existing.IsActive = false
 	existing.UpdatedAt = time.Now()
 	existing.UpdatedAction = "DELETE"
@@ -469,9 +485,19 @@ func (s *MessagingService) AddParticipant(ctx context.Context, input model.Parti
 		return existing, nil
 	}
 
+	// The participant row belongs to the conversation's tenant, matching the
+	// sibling rows (see SendMessage).
+	thread, err := s.Repo.FindThreadByID(ctx, input.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	if thread == nil {
+		return nil, fmt.Errorf("thread not found")
+	}
+
 	m := &db.BunMessageParticipant{
 		ID:            uuid.NewString(),
-		TenantID:      tctx.TenantID,
+		TenantID:      thread.TenantID,
 		ThreadID:      input.ThreadID,
 		ParticipantID: input.ParticipantID,
 		Role:          input.Role,
@@ -521,6 +547,11 @@ func (s *MessagingService) MarkThreadRead(ctx context.Context, threadID string) 
 	}
 	if threadID == "" {
 		return false, fmt.Errorf("thread id is required")
+	}
+	// Only members move a cursor — otherwise anyone could probe thread IDs
+	// (a silent no-op today, but fail closed on principle).
+	if err := s.requireActiveParticipant(ctx, threadID); err != nil {
+		return false, err
 	}
 	if err := s.Repo.MarkParticipantRead(ctx, threadID, tctx.UserID); err != nil {
 		return false, err

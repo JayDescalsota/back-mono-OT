@@ -113,6 +113,18 @@ func newHTTPServer(cfg Config, services Services, redisClient *redis.Client, aud
 		notificationSSEHandler(w, r, redisClient, cfg.JWTSecret)
 	})
 
+	// Online presence. Browsers heartbeat here while the app is open; chat
+	// surfaces ask who of the people on screen is currently online.
+	// Authenticated via JWT (plain fetch with an Authorization header).
+	mux.Handle("POST /presence/heartbeat", withAuthContext(
+		presenceHeartbeatHandler(redisClient),
+		cfg.JWTSecret,
+	))
+	mux.Handle("GET /presence/online", withAuthContext(
+		presenceOnlineHandler(redisClient),
+		cfg.JWTSecret,
+	))
+
 	// Wrap the entire mux with the Tenant middleware so it reads x-tenant-id,
 	// x-branch-id, x-user-id, x-app-id from headers and populates the request
 	// context. This MUST come after withAuthContext (which sets x-user-id from
