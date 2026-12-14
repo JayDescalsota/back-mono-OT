@@ -379,7 +379,7 @@ func (s *TenantService) ListModules(ctx context.Context) ([]*db.BunModule, error
 	return s.tenantRepo.ListModules(ctx)
 }
 
-func (s *TenantService) CreateTenantRole(ctx context.Context, name, branchID string, description *string) (*db.BunTenantRole, error) {
+func (s *TenantService) CreateTenantRole(ctx context.Context, name, branchID string, description *string, isSystemRole bool) (*db.BunTenantRole, error) {
 	branch, err := s.tenantRepo.FindBranchByID(ctx, branchID)
 	if err != nil {
 		return nil, err
@@ -393,7 +393,7 @@ func (s *TenantService) CreateTenantRole(ctx context.Context, name, branchID str
 		Description:  description,
 		TenantID:     &branch.TenantID,
 		BranchID:     &branchID,
-		IsSystemRole: false,
+		IsSystemRole: isSystemRole,
 		IsActive:     true,
 	}
 	if ct := sharedctx.FromContext(ctx); ct.UserID != "" {

@@ -170,9 +170,10 @@ type CreateTenantInput struct {
 }
 
 type CreateTenantRoleInput struct {
-	Name        string  `json:"name"`
-	BranchID    string  `json:"branchId"`
-	Description *string `json:"description,omitempty"`
+	Name         string  `json:"name"`
+	BranchID     string  `json:"branchId"`
+	Description  *string `json:"description,omitempty"`
+	IsSystemRole *bool   `json:"isSystemRole,omitempty"`
 }
 
 type CreateTherapyDisciplineInput struct {

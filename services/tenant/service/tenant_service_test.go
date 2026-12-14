@@ -444,7 +444,7 @@ func TestCreateTenantRole(t *testing.T) {
 	f := &fakeRepo{}
 	svc, _, _ := newSvc(f)
 
-	role, err := svc.CreateTenantRole(context.Background(), "on-call", "b1", strptr("Night cover"))
+	role, err := svc.CreateTenantRole(context.Background(), "on-call", "b1", strptr("Night cover"), false)
 	if err != nil {
 		t.Fatalf("CreateTenantRole: %v", err)
 	}
@@ -471,8 +471,21 @@ func TestCreateTenantRoleBranchNotFound(t *testing.T) {
 		return nil, nil
 	}}
 	svc, _, _ := newSvc(f)
-	if _, err := svc.CreateTenantRole(context.Background(), "x", "nope", nil); err == nil {
+	if _, err := svc.CreateTenantRole(context.Background(), "x", "nope", nil, false); err == nil {
 		t.Fatal("expected error for unknown branch")
+	}
+}
+
+func TestCreateTenantRoleStampsSystemFlag(t *testing.T) {
+	f := &fakeRepo{}
+	svc, _, _ := newSvc(f)
+
+	role, err := svc.CreateTenantRole(context.Background(), "sys-admin", "b1", nil, true)
+	if err != nil {
+		t.Fatalf("CreateTenantRole: %v", err)
+	}
+	if !role.IsSystemRole {
+		t.Fatalf("system flag must be stamped when requested: %+v", role)
 	}
 }
 

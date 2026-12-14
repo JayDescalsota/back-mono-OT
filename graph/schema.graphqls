@@ -212,6 +212,9 @@ input CreateTenantRoleInput {
   name: String!
   branchId: ID!
   description: String
+  # Marks the role as a system role. Only super-admins may set this —
+  # system roles ignore branch-admin edits (permissions, active flag).
+  isSystemRole: Boolean
 }
 
 input SetRolePermissionsInput {

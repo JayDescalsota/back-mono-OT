@@ -497,17 +497,47 @@ func (r *mutationResolver) UpdateBranch(ctx context.Context, id string, input mo
 }
 
 // CreateTenantRole is the resolver for the createTenantRole field.
+// Flagging a role as system is a super-admin-only act: system roles ignore
+// branch-admin edits, so letting a branch admin mint one would let them
+// lock their own role beyond anyone's reach but a super-admin's.
 func (r *mutationResolver) CreateTenantRole(ctx context.Context, input model.CreateTenantRoleInput) (*db2.BunTenantRole, error) {
-	return r.TenantService.CreateTenantRole(ctx, input.Name, input.BranchID, input.Description)
+	isSystem := input.IsSystemRole != nil && *input.IsSystemRole
+	if isSystem {
+		if err := r.Resolver.requirePlatformAdmin(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return r.TenantService.CreateTenantRole(ctx, input.Name, input.BranchID, input.Description, isSystem)
+}
+
+// requireSystemRoleEditor refuses the mutation when the target role is a
+// system role and the caller is not a super-admin. Regular roles stay
+// editable by branch admins exactly as before.
+func (r *mutationResolver) requireSystemRoleEditor(ctx context.Context, roleID string) error {
+	role, err := r.TenantService.GetRoleByID(ctx, roleID)
+	if err != nil || role == nil {
+		// Unknown role: let the service produce its own "not found" error.
+		return err
+	}
+	if role.IsSystemRole {
+		return r.Resolver.requirePlatformAdmin(ctx)
+	}
+	return nil
 }
 
 // SetRoleActive is the resolver for the setRoleActive field.
 func (r *mutationResolver) SetRoleActive(ctx context.Context, id string, isActive bool) (*db2.BunTenantRole, error) {
+	if err := r.requireSystemRoleEditor(ctx, id); err != nil {
+		return nil, err
+	}
 	return r.TenantService.SetRoleActive(ctx, id, isActive)
 }
 
 // SetRolePermissions is the resolver for the setRolePermissions field.
 func (r *mutationResolver) SetRolePermissions(ctx context.Context, input model.SetRolePermissionsInput) (*db2.BunTenantRole, error) {
+	if err := r.requireSystemRoleEditor(ctx, input.RoleID); err != nil {
+		return nil, err
+	}
 	return r.TenantService.SetRolePermissions(ctx, input.RoleID, input.PermissionIds)
 }
 

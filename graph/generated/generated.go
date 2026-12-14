@@ -6446,6 +6446,9 @@ input CreateTenantRoleInput {
   name: String!
   branchId: ID!
   description: String
+  # Marks the role as a system role. Only super-admins may set this —
+  # system roles ignore branch-admin edits (permissions, active flag).
+  isSystemRole: Boolean
 }
 
 input SetRolePermissionsInput {
@@ -33036,7 +33039,7 @@ func (ec *executionContext) unmarshalInputCreateTenantRoleInput(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "branchId", "description"}
+	fieldsInOrder := [...]string{"name", "branchId", "description", "isSystemRole"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -33064,6 +33067,13 @@ func (ec *executionContext) unmarshalInputCreateTenantRoleInput(ctx context.Cont
 				return it, err
 			}
 			it.Description = data
+		case "isSystemRole":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isSystemRole"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsSystemRole = data
 		}
 	}
 	return it, nil
