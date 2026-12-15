@@ -19,6 +19,7 @@ import (
 
 	"github.com/clinicmanager/services/tenant/db"
 	"github.com/clinicmanager/services/tenant/graph/model"
+	"github.com/clinicmanager/shared/cache"
 	sharedctx "github.com/clinicmanager/shared/context"
 )
 
@@ -207,6 +208,19 @@ func (s *TenantService) CreateBranch(ctx context.Context, tenantID, name, timezo
 	if err := s.tenantRepo.CreateBranch(ctx, branch); err != nil {
 		return nil, err
 	}
+	// Link the branch to its apps: the requested app as primary, plus HR
+	// (every branch always has the HR app). Missing HR catalog rows are
+	// tolerated so branch creation never depends on seed order.
+	if err := s.tenantRepo.EnableBranchApp(ctx, branch.ID, resolvedAppID, true); err != nil {
+		return nil, err
+	}
+	if hrApp, err := s.tenantRepo.FindAppByName(ctx, HRAppName); err != nil {
+		return nil, err
+	} else if hrApp != nil && hrApp.ID != resolvedAppID {
+		if err := s.tenantRepo.EnableBranchApp(ctx, branch.ID, hrApp.ID, false); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := s.SeedBranchDefaults(ctx, branch.ID); err != nil {
 		return nil, err
 	}
@@ -251,6 +265,31 @@ func (s *TenantService) RemoveAssignment(ctx context.Context, id string) error {
 	return s.tenantRepo.DeleteAssignment(ctx, id)
 }
 
+// DeactivateUserBranchAssignments suspends every active assignment a user
+// holds on one branch of a tenant. HR calls this when terminating employment
+// (HR-wins roster sync): clinic access drops immediately, while the login
+// and other branches stay untouched.
+func (s *TenantService) DeactivateUserBranchAssignments(ctx context.Context, userID, branchID string) error {
+	tctx := sharedctx.FromContext(ctx)
+	if tctx.TenantID == "" {
+		return fmt.Errorf("tenant not identified")
+	}
+	assignments, err := s.tenantRepo.FindAssignmentsByUserAndTenant(ctx, userID, tctx.TenantID)
+	if err != nil {
+		return err
+	}
+	for _, a := range assignments {
+		if a == nil || !a.IsActive || a.Branch == nil || a.Branch.ID != branchID {
+			continue
+		}
+		if err := s.tenantRepo.SetAssignmentActive(ctx, a.ID, false); err != nil {
+			return err
+		}
+		s.cacheDel(ctx, cache.Key("tenant", "assignments", userID))
+	}
+	return nil
+}
+
 // AssignUserToBranch puts an existing account straight onto a branch role.
 // Unlike InviteUser there is no email round-trip: platform admins onboarding
 // a new client already verified the person, so the assignment is immediate.
@@ -280,6 +319,15 @@ func (s *TenantService) AssignUserToBranch(ctx context.Context, userID, branchID
 	if ct := sharedctx.FromContext(ctx); ct.UserID != "" {
 		assignedBy = &ct.UserID
 	}
+	existing, err := s.tenantRepo.FindAssignmentsByUserAndTenant(ctx, userID, branch.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range existing {
+		if a != nil && a.IsActive && a.Branch != nil && a.Branch.ID == branchID && a.Role != nil && a.Role.ID == roleID {
+			return nil, fmt.Errorf("user already has this role on this branch")
+		}
+	}
 	if err := s.tenantRepo.UpsertAssignment(ctx, userID, branchID, branch.TenantID, roleID, assignedBy); err != nil {
 		return nil, err
 	}
@@ -306,18 +354,43 @@ func (s *TenantService) resolveBranchAppID(ctx context.Context, branch *db.BunBr
 }
 
 // ensurePermissionDefinitions creates any missing permission definitions
-// for the branch from its app's blueprint and returns the branch's full
-// definition list. Idempotent: existing definitions are reused, so it is
+// for the branch from every enabled app's blueprint and returns the branch's
+// full definition list. Idempotent: existing definitions are reused, so it is
 // safe to call on any branch, new or old — including right before
 // resolving permission refs for a role save.
 func (s *TenantService) ensurePermissionDefinitions(ctx context.Context, branch *db.BunBranch) ([]*db.BunTenantPermission, error) {
+	appIDs, err := s.enabledAppIDs(ctx, branch)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	allPerms := []*db.BunTenantPermission{}
+	for _, appID := range appIDs {
+		perms, err := s.ensureAppPermissionDefinitions(ctx, branch, appID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range perms {
+			key := p.ID
+			if key == "" {
+				key = p.Resource + "\x00" + p.Action + "\x00" + p.Scope
+			}
+			if !seen[key] {
+				seen[key] = true
+				allPerms = append(allPerms, p)
+			}
+		}
+	}
+	return allPerms, nil
+}
+
+// ensureAppPermissionDefinitions is the single-app core of
+// ensurePermissionDefinitions: create the app's missing blueprint permission
+// definitions and return the branch's full definition list.
+func (s *TenantService) ensureAppPermissionDefinitions(ctx context.Context, branch *db.BunBranch, appID string) ([]*db.BunTenantPermission, error) {
 	var actor *string
 	if ct := sharedctx.FromContext(ctx); ct.UserID != "" {
 		actor = &ct.UserID
-	}
-	appID, err := s.resolveBranchAppID(ctx, branch)
-	if err != nil {
-		return nil, err
 	}
 	blueprints, err := s.tenantRepo.ListAppPermissions(ctx, appID)
 	if err != nil {
@@ -363,11 +436,11 @@ func (s *TenantService) ensurePermissionDefinitions(ctx context.Context, branch 
 	return allPerms, nil
 }
 
-// SeedBranchDefaults makes sure a branch has its app's blueprint roles,
-// all permission definitions, and the default role→permission mapping. It
-// only fills gaps: roles that already have permissions are left untouched,
-// so re-running it never wipes custom access setups. Safe to call on any
-// branch, new or old. Returns the branch's blueprint roles afterwards.
+// SeedBranchDefaults makes sure a branch has every enabled app's blueprint
+// roles, all permission definitions, and the default role→permission
+// mapping. It only fills gaps: roles that already have permissions are left
+// untouched, so re-running it never wipes custom access setups. Safe to call
+// on any branch, new or old. Returns the branch's blueprint roles afterwards.
 func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string) ([]*db.BunTenantRole, error) {
 	branch, err := s.tenantRepo.FindBranchByID(ctx, branchID)
 	if err != nil {
@@ -377,6 +450,48 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 		return nil, fmt.Errorf("branch not found")
 	}
 
+	appIDs, err := s.enabledAppIDs(ctx, branch)
+	if err != nil {
+		return nil, err
+	}
+	var result []*db.BunTenantRole
+	for _, appID := range appIDs {
+		roles, err := s.seedAppDefaults(ctx, branch, branchID, appID)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, roles...)
+	}
+	return result, nil
+}
+
+// enabledAppIDs lists the apps a branch should be seeded for: every active
+// branch↔app link, falling back to the branch's own app when no links exist
+// (pre-link branches). Order is stable: primary link first.
+func (s *TenantService) enabledAppIDs(ctx context.Context, branch *db.BunBranch) ([]string, error) {
+	links, err := s.tenantRepo.ListBranchApps(ctx, branch.ID)
+	if err != nil {
+		return nil, err
+	}
+	var appIDs []string
+	for _, l := range links {
+		if l.IsActive {
+			appIDs = append(appIDs, l.AppID)
+		}
+	}
+	if len(appIDs) > 0 {
+		return appIDs, nil
+	}
+	appID, err := s.resolveBranchAppID(ctx, branch)
+	if err != nil {
+		return nil, err
+	}
+	return []string{appID}, nil
+}
+
+// seedAppDefaults seeds one app's blueprint roles, permission definitions,
+// and default grants onto a branch. Only fills gaps — see SeedBranchDefaults.
+func (s *TenantService) seedAppDefaults(ctx context.Context, branch *db.BunBranch, branchID, appID string) ([]*db.BunTenantRole, error) {
 	roles, err := s.tenantRepo.ListRolesByBranch(ctx, branchID)
 	if err != nil {
 		return nil, err
@@ -388,10 +503,6 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 	var actor *string
 	if ct := sharedctx.FromContext(ctx); ct.UserID != "" {
 		actor = &ct.UserID
-	}
-	appID, err := s.resolveBranchAppID(ctx, branch)
-	if err != nil {
-		return nil, err
 	}
 
 	// 1. Create the app's blueprint roles when missing.
@@ -409,7 +520,7 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 			Description:  seed.Description,
 			TenantID:     &branch.TenantID,
 			BranchID:     &branchID,
-			IsSystemRole: false,
+			IsSystemRole: seed.IsSystemRole,
 			IsActive:     true,
 			CreatedBy:    actor,
 			UpdatedBy:    actor,
@@ -426,13 +537,21 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 		return nil, err
 	}
 
-	// 3. Map default permissions onto roles that have none yet.
-	// Roles with existing permissions are skipped to preserve custom setups.
+	// 3. Map default permissions onto roles that lack this app's mapping.
+	// Roles already carrying one of THIS app's grants are skipped to preserve
+	// custom setups — but a role mapped under another app (e.g. the clinic
+	// hr_manager) still receives this app's defaults. Skipping on ANY
+	// existing permission would strand cross-app roles without their second
+	// app's access forever.
 	// The mapping comes from the app's blueprint grants, matched exactly on
 	// (resource, action, scope).
 	grants, err := s.tenantRepo.ListAppRolePermissions(ctx, appID)
 	if err != nil {
 		return nil, err
+	}
+	appRefs := map[string]bool{}
+	for _, g := range grants {
+		appRefs[g.Resource+"\x00"+g.Action+"\x00"+g.Scope] = true
 	}
 	permByRef := map[string]*db.BunTenantPermission{}
 	for _, p := range allPerms {
@@ -446,15 +565,34 @@ func (s *TenantService) SeedBranchDefaults(ctx context.Context, branchID string)
 		if err != nil {
 			return nil, err
 		}
-		if len(current) > 0 {
+		// Skip roles already carrying one of this app's grants: re-mapping
+		// them could wipe a deliberate customization. Roles mapped under a
+		// different app only (e.g. the clinic hr_manager when seeding HR)
+		// fall through and receive this app's missing grants additively.
+		hasAppGrant := false
+		for _, p := range current {
+			if appRefs[p.Resource+"\x00"+p.Action+"\x00"+p.Scope] {
+				hasAppGrant = true
+				break
+			}
+		}
+		if hasAppGrant {
 			continue
 		}
-		ids := []string{}
+		seen := map[string]bool{}
+		ids := make([]string, 0, len(current)+len(grants))
+		for _, p := range current {
+			if !seen[p.ID] {
+				seen[p.ID] = true
+				ids = append(ids, p.ID)
+			}
+		}
 		for _, g := range grants {
 			if g.RoleName != seed.Name {
 				continue
 			}
-			if p, ok := permByRef[g.Resource+"\x00"+g.Action+"\x00"+g.Scope]; ok {
+			if p, ok := permByRef[g.Resource+"\x00"+g.Action+"\x00"+g.Scope]; ok && !seen[p.ID] {
+				seen[p.ID] = true
 				ids = append(ids, p.ID)
 			}
 		}

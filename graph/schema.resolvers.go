@@ -7,7 +7,9 @@ package graph
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/clinicmanager/graph/generated"
@@ -15,6 +17,8 @@ import (
 	"github.com/clinicmanager/services/booking/db"
 	bookingmodel "github.com/clinicmanager/services/booking/graph/model"
 	bookingservice "github.com/clinicmanager/services/booking/service"
+	db4 "github.com/clinicmanager/services/hr/db"
+	hrservice "github.com/clinicmanager/services/hr/service"
 	db3 "github.com/clinicmanager/services/messaging/db"
 	messagingmodel "github.com/clinicmanager/services/messaging/graph/model"
 	notificationdb "github.com/clinicmanager/services/notification/db"
@@ -268,6 +272,40 @@ func (r *guardianResolver) Patient(ctx context.Context, obj *db1.BunGuardians) (
 	return r.Resolver.PatientService.GetGuardianPatients(ctx, obj.ID)
 }
 
+// ClockIn is the resolver for the clockIn field.
+func (r *hRAttendanceRecordResolver) ClockIn(ctx context.Context, obj *db4.BunHRAttendanceRecord) (*string, error) {
+	if obj.ClockIn == nil {
+		return nil, nil
+	}
+	s := obj.ClockIn.Format(time.RFC3339)
+	return &s, nil
+}
+
+// ClockOut is the resolver for the clockOut field.
+func (r *hRAttendanceRecordResolver) ClockOut(ctx context.Context, obj *db4.BunHRAttendanceRecord) (*string, error) {
+	if obj.ClockOut == nil {
+		return nil, nil
+	}
+	s := obj.ClockOut.Format(time.RFC3339)
+	return &s, nil
+}
+
+// LineItems is the resolver for the lineItems field. Payslips store the
+// breakdown as JSON; it is parsed here so the API serves structured lines.
+func (r *hRPayslipResolver) LineItems(ctx context.Context, obj *db4.BunHRPayslip) ([]*hrservice.PayLine, error) {
+	if strings.TrimSpace(obj.LineItems) == "" {
+		return []*hrservice.PayLine{}, nil
+	}
+	var lines []*hrservice.PayLine
+	if err := json.Unmarshal([]byte(obj.LineItems), &lines); err != nil {
+		return nil, err
+	}
+	if lines == nil {
+		lines = []*hrservice.PayLine{}
+	}
+	return lines, nil
+}
+
 // CreatedAt is the resolver for the created_at field.
 func (r *messageResolver) CreatedAt(ctx context.Context, obj *db3.BunMessage) (string, error) {
 	return obj.CreatedAt.Format(time.RFC3339), nil
@@ -510,21 +548,6 @@ func (r *mutationResolver) CreateTenantRole(ctx context.Context, input model.Cre
 	return r.TenantService.CreateTenantRole(ctx, input.Name, input.BranchID, input.Description, isSystem)
 }
 
-// requireSystemRoleEditor refuses the mutation when the target role is a
-// system role and the caller is not a super-admin. Regular roles stay
-// editable by branch admins exactly as before.
-func (r *mutationResolver) requireSystemRoleEditor(ctx context.Context, roleID string) error {
-	role, err := r.TenantService.GetRoleByID(ctx, roleID)
-	if err != nil || role == nil {
-		// Unknown role: let the service produce its own "not found" error.
-		return err
-	}
-	if role.IsSystemRole {
-		return r.Resolver.requirePlatformAdmin(ctx)
-	}
-	return nil
-}
-
 // SetRoleActive is the resolver for the setRoleActive field.
 func (r *mutationResolver) SetRoleActive(ctx context.Context, id string, isActive bool) (*db2.BunTenantRole, error) {
 	if err := r.requireSystemRoleEditor(ctx, id); err != nil {
@@ -631,9 +654,20 @@ func (r *mutationResolver) SeedBranchDefaults(ctx context.Context, branchID stri
 }
 
 // AssignUserToBranch is the resolver for the assignUserToBranch field.
+// HR enrollment is the prerequisite for operating on a branch: the user
+// must hold an ACTIVE HR profile there first (enroll via the HR app).
+// The invite-accept flow is exempt — it IS the hiring pipeline, and the
+// account must exist before HR can enroll it.
 func (r *mutationResolver) AssignUserToBranch(ctx context.Context, userID string, branchID string, roleID string) (*model.TenantUserAssignment, error) {
 	if err := r.Resolver.requirePlatformAdmin(ctx); err != nil {
 		return nil, err
+	}
+	enrolled, err := r.HRService.IsEnrolled(ctx, branchID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !enrolled {
+		return nil, fmt.Errorf("user must be enrolled by HR on this branch first")
 	}
 	assignment, err := r.TenantService.AssignUserToBranch(ctx, userID, branchID, roleID)
 	if err != nil {
@@ -648,6 +682,200 @@ func (r *mutationResolver) RemoveBranchAssignment(ctx context.Context, id string
 		return false, err
 	}
 	if err := r.TenantService.RemoveAssignment(ctx, id); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// UpsertHRStaffProfile is the resolver for the upsertHRStaffProfile field.
+// HR-app context is required: clinic context alone can never write
+// employment records, even for branch admins.
+func (r *mutationResolver) UpsertHRStaffProfile(ctx context.Context, branchID string, input model.HRStaffProfileInput) (*db4.BunHRStaffProfile, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	updated, err := r.HRService.UpsertStaffProfile(ctx, branchID, hrservice.HRStaffInput{
+		UserID:          input.UserID,
+		EmployeeNo:      input.EmployeeNo,
+		JobTitle:        input.JobTitle,
+		EmploymentType:  input.EmploymentType,
+		HireDate:        input.HireDate,
+		TerminationDate: input.TerminationDate,
+		Status:          input.Status,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := r.suspendBranchAccessOnTermination(ctx, branchID, updated); err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// SetHRStaffStatus is the resolver for the setHRStaffStatus field.
+func (r *mutationResolver) SetHRStaffStatus(ctx context.Context, branchID string, userID string, status string) (*db4.BunHRStaffProfile, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	updated, err := r.HRService.SetStaffStatus(ctx, branchID, userID, status)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.suspendBranchAccessOnTermination(ctx, branchID, updated); err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// UpsertHRShift is the resolver for the upsertHRShift field. An empty
+// shiftId creates; otherwise the shift is updated in place.
+func (r *mutationResolver) UpsertHRShift(ctx context.Context, branchID string, shiftID string, input model.HRShiftInput) (*db4.BunHRShift, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	grace := 0
+	if input.GraceMinutes != nil {
+		grace = *input.GraceMinutes
+	}
+	restDays := ""
+	if input.RestDays != nil {
+		restDays = *input.RestDays
+	}
+	return r.HRService.UpsertShift(ctx, branchID, shiftID, hrservice.HRShiftInput{
+		Name:         input.Name,
+		StartTime:    input.StartTime,
+		EndTime:      input.EndTime,
+		GraceMinutes: grace,
+		RestDays:     restDays,
+		IsActive:     input.IsActive,
+	})
+}
+
+// SetHRShiftActive is the resolver for the setHRShiftActive field.
+func (r *mutationResolver) SetHRShiftActive(ctx context.Context, branchID string, shiftID string, isActive bool) (*db4.BunHRShift, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	return r.HRService.SetShiftActive(ctx, branchID, shiftID, isActive)
+}
+
+// AssignHRShift is the resolver for the assignHRShift field.
+func (r *mutationResolver) AssignHRShift(ctx context.Context, branchID string, userID string, shiftID string, from string, to *string) (*db4.BunHRShiftAssignment, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	toDate := ""
+	if to != nil {
+		toDate = *to
+	}
+	return r.HRService.AssignShift(ctx, branchID, userID, shiftID, from, toDate)
+}
+
+// UnassignHRShift is the resolver for the unassignHRShift field.
+func (r *mutationResolver) UnassignHRShift(ctx context.Context, branchID string, assignmentID string) (bool, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return false, err
+	}
+	if err := r.HRService.UnassignShift(ctx, branchID, assignmentID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// RecordHRAttendance is the resolver for the recordHRAttendance field.
+// Clock times arrive as RFC 3339 strings so timezone bugs stay loud.
+func (r *mutationResolver) RecordHRAttendance(ctx context.Context, branchID string, userID string, date string, clockIn *string, clockOut *string, note *string) (*db4.BunHRAttendanceRecord, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	in, err := parseOptionalTime(clockIn, "clockIn")
+	if err != nil {
+		return nil, err
+	}
+	out, err := parseOptionalTime(clockOut, "clockOut")
+	if err != nil {
+		return nil, err
+	}
+	return r.HRService.RecordAttendance(ctx, branchID, userID, date, in, out, note)
+}
+
+// RequestHRException is the resolver for the requestHRException field.
+func (r *mutationResolver) RequestHRException(ctx context.Context, branchID string, userID string, date string, kind string, reason *string) (*db4.BunHRAttendanceException, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	why := ""
+	if reason != nil {
+		why = *reason
+	}
+	return r.HRService.RequestException(ctx, branchID, userID, date, kind, why)
+}
+
+// DecideHRException is the resolver for the decideHRException field.
+func (r *mutationResolver) DecideHRException(ctx context.Context, branchID string, exceptionID string, status string) (*db4.BunHRAttendanceException, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	ok, updated, err := r.HRService.DecideException(ctx, branchID, exceptionID, status)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("exception not found")
+	}
+	return updated, nil
+}
+
+// UpsertHRSalaryStructure is the resolver for the upsertHRSalaryStructure field.
+func (r *mutationResolver) UpsertHRSalaryStructure(ctx context.Context, branchID string, input model.HRPayStructureInput) (*db4.BunHRSalaryStructure, error) {
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "write"); err != nil {
+		return nil, err
+	}
+	to := ""
+	if input.To != nil {
+		to = *input.To
+	}
+	allowances := make([]hrservice.PayComponent, 0, len(input.Allowances))
+	for _, a := range input.Allowances {
+		allowances = append(allowances, hrservice.PayComponent{Name: a.Name, Amount: a.Amount})
+	}
+	deductions := make([]hrservice.PayComponent, 0, len(input.Deductions))
+	for _, d := range input.Deductions {
+		deductions = append(deductions, hrservice.PayComponent{Name: d.Name, Amount: d.Amount})
+	}
+	return r.HRService.UpsertSalaryStructure(ctx, branchID, input.UserID, input.BaseRate, input.RateType, allowances, deductions, input.TaxRate, input.From, to)
+}
+
+// CreateHRPayrollRun is the resolver for the createHRPayrollRun field.
+func (r *mutationResolver) CreateHRPayrollRun(ctx context.Context, branchID string, from string, to string, userIds []string) (*db4.BunHRPayrollRun, error) {
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "write"); err != nil {
+		return nil, err
+	}
+	return r.HRService.CreatePayrollRun(ctx, branchID, from, to, userIds, r.Resolver.branchTimezone(ctx, branchID))
+}
+
+// RecomputeHRPayrollRun is the resolver for the recomputeHRPayrollRun field.
+func (r *mutationResolver) RecomputeHRPayrollRun(ctx context.Context, branchID string, runID string, userIds []string) (*db4.BunHRPayrollRun, error) {
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "write"); err != nil {
+		return nil, err
+	}
+	return r.HRService.RecomputePayrollRun(ctx, branchID, runID, userIds, r.Resolver.branchTimezone(ctx, branchID))
+}
+
+// TransitionHRPayrollRun is the resolver for the transitionHRPayrollRun field.
+func (r *mutationResolver) TransitionHRPayrollRun(ctx context.Context, branchID string, runID string, to string) (*db4.BunHRPayrollRun, error) {
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "write"); err != nil {
+		return nil, err
+	}
+	return r.HRService.TransitionPayrollRun(ctx, branchID, runID, to)
+}
+
+// DeleteHRPayrollRun is the resolver for the deleteHRPayrollRun field.
+func (r *mutationResolver) DeleteHRPayrollRun(ctx context.Context, branchID string, runID string) (bool, error) {
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "write"); err != nil {
+		return false, err
+	}
+	if err := r.HRService.DeletePayrollRun(ctx, branchID, runID); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -1643,6 +1871,13 @@ func (r *queryResolver) MyAssignments(ctx context.Context) ([]*model.TenantUserA
 	return fromSvc[[]*model.TenantUserAssignment](aa)
 }
 
+// MyBranchApps is the resolver for the myBranchApps field. Branch apps are
+// workspace metadata, not secrets: any logged-in user sees their own
+// branches' links so the shell can group the branch selector by app.
+func (r *queryResolver) MyBranchApps(ctx context.Context) ([]*db2.BunBranchApp, error) {
+	return r.TenantService.ListMyBranchApps(ctx)
+}
+
 // AssignmentsByUser is the resolver for the assignmentsByUser field.
 func (r *queryResolver) AssignmentsByUser(ctx context.Context, userID string) ([]*model.TenantUserAssignment, error) {
 	aa, err := r.TenantService.GetAssignmentsByUser(ctx, userID)
@@ -2244,6 +2479,170 @@ func (r *queryResolver) DashboardSummary(ctx context.Context) (*model.DashboardS
 	return r.buildDashboardSummary(ctx)
 }
 
+// HrStaffProfiles is the resolver for the hrStaffProfiles field.
+func (r *queryResolver) HrStaffProfiles(ctx context.Context, branchID string) ([]*db4.BunHRStaffProfile, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	return r.HRService.ListStaffProfiles(ctx, branchID)
+}
+
+// HrStaffProfile is the resolver for the hrStaffProfile field.
+func (r *queryResolver) HrStaffProfile(ctx context.Context, branchID string, userID string) (*db4.BunHRStaffProfile, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	return r.HRService.GetStaffProfile(ctx, branchID, userID)
+}
+
+// HrIsEnrolled is the resolver for the hrIsEnrolled field. Clinic-side flows
+// consult this before granting branch access: HR enrollment is the
+// prerequisite for operating on a branch.
+func (r *queryResolver) HrIsEnrolled(ctx context.Context, branchID string, userID string) (bool, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return false, err
+	}
+	return r.HRService.IsEnrolled(ctx, branchID, userID)
+}
+
+// HrShifts is the resolver for the hrShifts field.
+func (r *queryResolver) HrShifts(ctx context.Context, branchID string) ([]*db4.BunHRShift, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	return r.HRService.ListShifts(ctx, branchID)
+}
+
+// HrShiftAssignments is the resolver for the hrShiftAssignments field.
+func (r *queryResolver) HrShiftAssignments(ctx context.Context, branchID string) ([]*db4.BunHRShiftAssignment, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	return r.HRService.ListShiftAssignments(ctx, branchID)
+}
+
+// HrAttendanceDay is the resolver for the hrAttendanceDay field.
+func (r *queryResolver) HrAttendanceDay(ctx context.Context, branchID string, userID string, date string) (*hrservice.AttendanceSummary, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	timezone := r.Resolver.branchTimezone(ctx, branchID)
+	out, err := r.HRService.AttendanceDay(ctx, branchID, userID, date, timezone)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// HrAttendanceRange is the resolver for the hrAttendanceRange field.
+func (r *queryResolver) HrAttendanceRange(ctx context.Context, branchID string, userIds []string, from string, to string) ([]*hrservice.AttendanceSummary, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	timezone := r.Resolver.branchTimezone(ctx, branchID)
+	out, err := r.HRService.AttendanceRange(ctx, branchID, userIds, from, to, timezone)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*hrservice.AttendanceSummary, len(out))
+	for i := range out {
+		result[i] = &out[i]
+	}
+	return result, nil
+}
+
+// HrExceptions is the resolver for the hrExceptions field.
+func (r *queryResolver) HrExceptions(ctx context.Context, branchID string, status *string) ([]*db4.BunHRAttendanceException, error) {
+	if err := r.Resolver.requireHRApp(ctx, branchID); err != nil {
+		return nil, err
+	}
+	filter := ""
+	if status != nil {
+		filter = *status
+	}
+	return r.HRService.ListExceptions(ctx, branchID, filter)
+}
+
+// HrSalaryStructures is the resolver for the hrSalaryStructures field.
+func (r *queryResolver) HrSalaryStructures(ctx context.Context, branchID string) ([]*db4.BunHRSalaryStructure, error) {
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "read"); err != nil {
+		return nil, err
+	}
+	return r.HRService.ListSalaryStructures(ctx, branchID)
+}
+
+// HrPayrollRuns is the resolver for the hrPayrollRuns field.
+func (r *queryResolver) HrPayrollRuns(ctx context.Context, branchID string) ([]*db4.BunHRPayrollRun, error) {
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "read"); err != nil {
+		return nil, err
+	}
+	return r.HRService.ListPayrollRuns(ctx, branchID)
+}
+
+// HrPayslips is the resolver for the hrPayslips field. With a userId it
+// returns that person's slips (own slips always allowed, others need
+// hr.payroll read). Without one it returns every slip in the run — the
+// payroll-overview case — which always requires hr.payroll read.
+func (r *queryResolver) HrPayslips(ctx context.Context, runID string, userID *string) ([]*db4.BunHRPayslip, error) {
+	tctx := sharedctx.FromContext(ctx)
+	if tctx.UserID == "" {
+		return nil, fmt.Errorf("user not authenticated")
+	}
+	if userID != nil && *userID != "" {
+		if *userID != tctx.UserID {
+			slip, err := r.HRService.PayslipForUserInRun(ctx, runID, *userID)
+			if err != nil || slip == nil {
+				if err == nil {
+					err = fmt.Errorf("payroll run not found")
+				}
+				return nil, err
+			}
+			if err := r.Resolver.canSeePayroll(ctx, slip.BranchID, *userID); err != nil {
+				return nil, err
+			}
+			return []*db4.BunHRPayslip{slip}, nil
+		}
+		slip, err := r.HRService.PayslipForUserInRun(ctx, runID, tctx.UserID)
+		if err != nil || slip == nil {
+			if err == nil {
+				err = fmt.Errorf("payroll run not found")
+			}
+			return nil, err
+		}
+		return []*db4.BunHRPayslip{slip}, nil
+	}
+	// Omitted userId: the whole run (payroll overview). Always requires
+	// hr.payroll read — there is no "all slips" fallback for the merely
+	// curious.
+	branchID, err := r.HRService.PayrollRunBranch(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	if branchID == "" {
+		return nil, fmt.Errorf("payroll run not found")
+	}
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "read"); err != nil {
+		return nil, err
+	}
+	return r.HRService.ListPayslips(ctx, branchID, runID)
+}
+
+// HrPayrollPreview is the resolver for the hrPayrollPreview field.
+func (r *queryResolver) HrPayrollPreview(ctx context.Context, branchID string, userIds []string, from string, to string) ([]*hrservice.ComputedPay, error) {
+	if err := r.Resolver.requireHRPermission(ctx, branchID, "hr.payroll", "read"); err != nil {
+		return nil, err
+	}
+	computed, _, err := r.HRService.ComputePeriodPay(ctx, branchID, userIds, from, to, r.Resolver.branchTimezone(ctx, branchID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*hrservice.ComputedPay, len(computed))
+	for i := range computed {
+		out[i] = &computed[i]
+	}
+	return out, nil
+}
+
 // BranchID is the resolver for the branch_id field.
 func (r *scheduleExceptionResolver) BranchID(ctx context.Context, obj *db.BunScheduleException) (string, error) {
 	return "", nil
@@ -2387,6 +2786,14 @@ func (r *Resolver) BranchSpecialHours() generated.BranchSpecialHoursResolver {
 // Guardian returns generated.GuardianResolver implementation.
 func (r *Resolver) Guardian() generated.GuardianResolver { return &guardianResolver{r} }
 
+// HRAttendanceRecord returns generated.HRAttendanceRecordResolver implementation.
+func (r *Resolver) HRAttendanceRecord() generated.HRAttendanceRecordResolver {
+	return &hRAttendanceRecordResolver{r}
+}
+
+// HRPayslip returns generated.HRPayslipResolver implementation.
+func (r *Resolver) HRPayslip() generated.HRPayslipResolver { return &hRPayslipResolver{r} }
+
 // Message returns generated.MessageResolver implementation.
 func (r *Resolver) Message() generated.MessageResolver { return &messageResolver{r} }
 
@@ -2448,6 +2855,8 @@ type (
 	branchRoomResolver               struct{ *Resolver }
 	branchSpecialHoursResolver       struct{ *Resolver }
 	guardianResolver                 struct{ *Resolver }
+	hRAttendanceRecordResolver       struct{ *Resolver }
+	hRPayslipResolver                struct{ *Resolver }
 	messageResolver                  struct{ *Resolver }
 	messageParticipantResolver       struct{ *Resolver }
 	messageThreadResolver            struct{ *Resolver }

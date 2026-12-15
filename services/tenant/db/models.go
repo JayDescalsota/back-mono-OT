@@ -60,6 +60,23 @@ type BunBranch struct {
 
 func (BunBranch) IsEntity() {}
 
+// BunBranchApp links a branch to the apps catalog. A branch always has its
+// primary app (backfilled from tenant_branches.app_id) and may have more —
+// e.g. every branch also carries the HR app. Services check these links
+// (BranchHasApp/RequireBranchApp) instead of trusting the client's x-app-id.
+type BunBranchApp struct {
+	bun.BaseModel `bun:"table:tenant_branch_apps"`
+
+	BranchID  string `bun:"branch_id,pk"                    json:"branchId"`
+	AppID     string `bun:"app_id,pk"                       json:"appId"`
+	IsPrimary bool   `bun:"is_primary,notnull,default:false" json:"isPrimary"`
+	IsActive  bool   `bun:"is_active,notnull,default:true"   json:"isActive"`
+
+	CreatedAt time.Time `bun:"created_at" json:"-"`
+}
+
+func (BunBranchApp) IsEntity() {}
+
 // BunApp maps to the platform apps catalog. Read-only from the tenant
 // service's perspective — rows are code-seeded, never written here.
 type BunApp struct {
@@ -74,15 +91,17 @@ type BunApp struct {
 func (BunApp) IsEntity() {}
 
 // BunAppRole is one row of the per-app seed blueprint: a default role every
-// new branch of the app receives.
+// new branch of the app receives. System blueprints seed system roles that
+// branch admins cannot edit (super-admins only).
 type BunAppRole struct {
 	bun.BaseModel `bun:"table:tenant_app_roles"`
 
-	ID          string  `bun:"id,pk"              json:"id"`
-	AppID       string  `bun:"app_id,notnull"     json:"appId"`
-	Name        string  `bun:"name,notnull"       json:"name"`
-	Description *string `bun:"description"        json:"description,omitempty"`
-	SortOrder   int     `bun:"sort_order,notnull" json:"sortOrder"`
+	ID           string  `bun:"id,pk"                                   json:"id"`
+	AppID        string  `bun:"app_id,notnull"                         json:"appId"`
+	Name         string  `bun:"name,notnull"                           json:"name"`
+	Description  *string `bun:"description"                            json:"description,omitempty"`
+	IsSystemRole bool    `bun:"is_system_role,notnull,default:false"   json:"isSystemRole"`
+	SortOrder    int     `bun:"sort_order,notnull"                    json:"sortOrder"`
 }
 
 // BunAppPermission is one row of the per-app seed blueprint: a permission

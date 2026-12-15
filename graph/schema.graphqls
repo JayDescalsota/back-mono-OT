@@ -186,6 +186,13 @@ type TenantUserAssignment {
   isActive: Boolean!
 }
 
+type BranchAppLink {
+  branchId: ID!
+  appId: ID!
+  isPrimary: Boolean!
+  isActive: Boolean!
+}
+
 type AcceptInvitePayload {
   token: String!
   refreshToken: String!
@@ -959,6 +966,173 @@ input ParticipantInput {
   role: String!
 }
 
+# ---------- HR domain ----------
+# Employment roster, attendance and payroll. Every HR operation requires an
+# active HR-app link on the branch (RequireHRApp) — clinic context alone is
+# never enough, even for branch admins.
+#
+# Dates are YYYY-MM-DD strings throughout HR (hire, termination, periods),
+# validated in the service — consistent with the schema's string timestamps.
+type HRStaffProfile {
+  id: ID!
+  tenantId: String!
+  branchId: ID!
+  userId: ID!
+  employeeNo: String
+  jobTitle: String
+  employmentType: String!
+  hireDate: String
+  terminationDate: String
+  status: String!
+}
+
+input HRStaffProfileInput {
+  userId: ID!
+  employeeNo: String
+  jobTitle: String
+  employmentType: String
+  hireDate: String
+  terminationDate: String
+  status: String
+}
+
+type HRShift {
+  id: ID!
+  branchId: ID!
+  name: String!
+  startTime: String!
+  endTime: String!
+  graceMinutes: Int!
+  restDays: String!
+  isActive: Boolean!
+}
+
+type HRShiftAssignment {
+  id: ID!
+  branchId: ID!
+  userId: ID!
+  shiftId: ID!
+  effectiveFrom: String!
+  effectiveTo: String
+}
+
+type HRAttendanceRecord {
+  id: ID!
+  branchId: ID!
+  userId: ID!
+  workDate: String!
+  shiftId: ID
+  clockIn: String
+  clockOut: String
+  source: String!
+  note: String
+}
+
+type HRAttendanceException {
+  id: ID!
+  branchId: ID!
+  userId: ID!
+  workDate: String!
+  kind: String!
+  status: String!
+  reason: String
+  decidedBy: ID
+}
+
+type HRAttendanceSummary {
+  userId: ID!
+  date: String!
+  shiftId: ID
+  shiftName: String
+  clockIn: String
+  clockOut: String
+  lateMinutes: Int!
+  undertimeMinutes: Int!
+  overtimeMinutes: Int!
+  status: String!
+  hasPendingCorrection: Boolean!
+}
+
+input HRPayComponentInput {
+  name: String!
+  amount: Float!
+}
+
+type HRPayLine {
+  label: String!
+  amount: Float!
+}
+
+type HRSalaryStructure {
+  id: ID!
+  branchId: ID!
+  userId: ID!
+  baseRate: Float!
+  rateType: String!
+  allowances: String!
+  deductions: String!
+  taxRate: Float!
+  effectiveFrom: String!
+  effectiveTo: String
+  isActive: Boolean!
+}
+
+input HRPayStructureInput {
+  userId: ID!
+  baseRate: Float!
+  rateType: String!
+  allowances: [HRPayComponentInput!]!
+  deductions: [HRPayComponentInput!]!
+  taxRate: Float!
+  from: String!
+  to: String
+}
+
+type HRPayrollRun {
+  id: ID!
+  branchId: ID!
+  periodStart: String!
+  periodEnd: String!
+  status: String!
+  computedBy: ID
+  approvedBy: ID
+}
+
+type HRPayslip {
+  id: ID!
+  runId: ID!
+  userId: ID!
+  gross: Float!
+  deductionsTotal: Float!
+  tax: Float!
+  net: Float!
+  regularHours: Float!
+  overtimeHours: Float!
+  daysCredited: Int!
+  lineItems: [HRPayLine!]!
+}
+
+type HRComputedPay {
+  userId: ID!
+  gross: Float!
+  deductionsTotal: Float!
+  tax: Float!
+  net: Float!
+  regularHours: Float!
+  overtimeHours: Float!
+  daysCredited: Int!
+  lines: [HRPayLine!]!
+}
+
+input HRShiftInput {
+  name: String!
+  startTime: String!
+  endTime: String!
+  graceMinutes: Int
+  restDays: String
+  isActive: Boolean
+}
+
 # ---------- Platform admin (super_admin only) ----------
 input CreateTenantInput {
   name: String!
@@ -1089,6 +1263,7 @@ type Query {
   publishedFormTemplates: [FormTemplate!]!
   appointmentFormSubmissions(appointmentId: ID!): [AppointmentFormSubmission!]!
   myAssignments: [TenantUserAssignment!]!
+  myBranchApps: [BranchAppLink!]!
   assignmentsByUser(userId: ID!): [TenantUserAssignment!]!
   allBranches: [Branch!]!
   allAssignments(branchId: ID): [TenantUserAssignment!]!
@@ -1147,6 +1322,18 @@ type Query {
   notificationTopics: [NotificationTopic!]!
   notificationSubscriptions: [NotificationTopic!]!
   dashboardSummary: DashboardSummary!
+  hrStaffProfiles(branchId: ID!): [HRStaffProfile!]!
+  hrStaffProfile(branchId: ID!, userId: ID!): HRStaffProfile
+  hrIsEnrolled(branchId: ID!, userId: ID!): Boolean!
+  hrShifts(branchId: ID!): [HRShift!]!
+  hrShiftAssignments(branchId: ID!): [HRShiftAssignment!]!
+  hrAttendanceDay(branchId: ID!, userId: ID!, date: String!): HRAttendanceSummary!
+  hrAttendanceRange(branchId: ID!, userIds: [ID!]!, from: String!, to: String!): [HRAttendanceSummary!]!
+  hrExceptions(branchId: ID!, status: String): [HRAttendanceException!]!
+  hrSalaryStructures(branchId: ID!): [HRSalaryStructure!]!
+  hrPayrollRuns(branchId: ID!): [HRPayrollRun!]!
+  hrPayslips(runId: ID!, userId: ID): [HRPayslip!]!
+  hrPayrollPreview(branchId: ID!, userIds: [ID!]!, from: String!, to: String!): [HRComputedPay!]!
 }
 
 type Mutation {
@@ -1177,6 +1364,20 @@ type Mutation {
   seedBranchDefaults(branchId: ID!): [TenantRole!]!
   assignUserToBranch(userId: ID!, branchId: ID!, roleId: ID!): TenantUserAssignment!
   removeBranchAssignment(id: ID!): Boolean!
+  upsertHRStaffProfile(branchId: ID!, input: HRStaffProfileInput!): HRStaffProfile!
+  setHRStaffStatus(branchId: ID!, userId: ID!, status: String!): HRStaffProfile!
+  upsertHRShift(branchId: ID!, shiftId: ID!, input: HRShiftInput!): HRShift!
+  setHRShiftActive(branchId: ID!, shiftId: ID!, isActive: Boolean!): HRShift!
+  assignHRShift(branchId: ID!, userId: ID!, shiftId: ID!, from: String!, to: String): HRShiftAssignment!
+  unassignHRShift(branchId: ID!, assignmentId: ID!): Boolean!
+  recordHRAttendance(branchId: ID!, userId: ID!, date: String!, clockIn: String, clockOut: String, note: String): HRAttendanceRecord!
+  requestHRException(branchId: ID!, userId: ID!, date: String!, kind: String!, reason: String): HRAttendanceException!
+  decideHRException(branchId: ID!, exceptionId: ID!, status: String!): HRAttendanceException!
+  upsertHRSalaryStructure(branchId: ID!, input: HRPayStructureInput!): HRSalaryStructure!
+  createHRPayrollRun(branchId: ID!, from: String!, to: String!, userIds: [ID!]!): HRPayrollRun!
+  recomputeHRPayrollRun(branchId: ID!, runId: ID!, userIds: [ID!]!): HRPayrollRun!
+  transitionHRPayrollRun(branchId: ID!, runId: ID!, to: String!): HRPayrollRun!
+  deleteHRPayrollRun(branchId: ID!, runId: ID!): Boolean!
   createPlatformUser(input: CreatePlatformUserInput!): User!
   setUserAppRole(userId: ID!, appRole: String!): User!
   removeUserAppRole(userId: ID!, appRole: String!): User!

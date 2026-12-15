@@ -16,6 +16,8 @@ models:
     model: github.com/clinicmanager/services/tenant/db.BunTenant
   Branch:
     model: github.com/clinicmanager/services/tenant/db.BunBranch
+  BranchAppLink:
+    model: github.com/clinicmanager/services/tenant/db.BunBranchApp
   App:
     model: github.com/clinicmanager/services/tenant/db.BunApp
   Address:
@@ -80,5 +82,27 @@ models:
     model: github.com/clinicmanager/services/messaging/db.BunMessage
   MessageParticipant:
     model: github.com/clinicmanager/services/messaging/db.BunMessageParticipant
+  HRStaffProfile:
+    model: github.com/clinicmanager/services/hr/db.BunHRStaffProfile
+  HRShift:
+    model: github.com/clinicmanager/services/hr/db.BunHRShift
+  HRShiftAssignment:
+    model: github.com/clinicmanager/services/hr/db.BunHRShiftAssignment
+  HRAttendanceRecord:
+    model: github.com/clinicmanager/services/hr/db.BunHRAttendanceRecord
+  HRAttendanceException:
+    model: github.com/clinicmanager/services/hr/db.BunHRAttendanceException
+  HRSalaryStructure:
+    model: github.com/clinicmanager/services/hr/db.BunHRSalaryStructure
+  HRPayrollRun:
+    model: github.com/clinicmanager/services/hr/db.BunHRPayrollRun
+  HRPayslip:
+    model: github.com/clinicmanager/services/hr/db.BunHRPayslip
+  HRPayLine:
+    model: github.com/clinicmanager/services/hr/service.PayLine
+  HRComputedPay:
+    model: github.com/clinicmanager/services/hr/service.ComputedPay
+  HRAttendanceSummary:
+    model: github.com/clinicmanager/services/hr/service.AttendanceSummary
   DateTime:
     model: github.com/99designs/gqlgen/graphql.String

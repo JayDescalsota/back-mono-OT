@@ -102,6 +102,30 @@ func TestListTenantsSearchAndPaging(t *testing.T) {
 	}
 }
 
+func TestSeedBranchDefaultsStampsBlueprintSystemFlag(t *testing.T) {
+	var created *db.BunTenantRole
+	f := &fakeRepo{
+		branchApps: map[string]map[string]bool{"b1": {"hr1": true}},
+		rolesByApp: map[string][]*db.BunAppRole{
+			"hr1": {{ID: "hr1", AppID: "hr1", Name: "hr_admin", IsSystemRole: true, SortOrder: 0}},
+		},
+		permsByApp:  map[string][]*db.BunAppPermission{},
+		grantsByApp: map[string][]*db.BunAppRolePermission{},
+		createRole: func(role *db.BunTenantRole) error {
+			created = role
+			return nil
+		},
+	}
+	svc, _, _ := newSvc(f)
+
+	if _, err := svc.SeedBranchDefaults(context.Background(), "b1"); err != nil {
+		t.Fatalf("SeedBranchDefaults: %v", err)
+	}
+	if created == nil || !created.IsSystemRole {
+		t.Fatalf("blueprint system flag must stamp the branch role: %+v", created)
+	}
+}
+
 func TestCreateBranchSeedsDefaults(t *testing.T) {
 	roles, perms, grants := testAppBlueprints()
 	f := &fakeRepo{
@@ -233,58 +257,57 @@ func TestListAllAssignments(t *testing.T) {
 	}
 }
 
-func TestSeedBranchDefaultsSkipsMappedRoles(t *testing.T) {
+func TestSeedBranchDefaultsMergesPerApp(t *testing.T) {
 	_, perms, grants := testAppBlueprints()
 	roles := []*db.BunAppRole{
 		{ID: "ar1", AppID: "app1", Name: "branch_admin", SortOrder: 0},
 		{ID: "ar2", AppID: "app1", Name: "therapist", SortOrder: 1},
-		{ID: "ar3", AppID: "app1", Name: "guardian", SortOrder: 2},
-		{ID: "ar4", AppID: "app1", Name: "assistant_ot", SortOrder: 3},
-		{ID: "ar5", AppID: "app1", Name: "front_desk", SortOrder: 4},
-		{ID: "ar6", AppID: "app1", Name: "hr_manager", SortOrder: 5},
-		{ID: "ar7", AppID: "app1", Name: "executive", SortOrder: 6},
 	}
-	therapistGrants := grants // therapist subset already covered
-	_ = therapistGrants
-	permsByRole := map[string][]*db.BunTenantPermission{"r1": {{ID: "p1", Resource: "patient", Action: "read"}}}
-	var allMapped [][]string
+	// r1 carries only a custom (non-blueprint) permission: the seeder must
+	// ADD the missing blueprint grants while keeping the custom one —
+	// ReplaceRolePermissions wipes, so the union has to be passed in.
+	// r2 already carries an app grant: it must be left completely alone.
+	permsByRole := map[string][]*db.BunTenantPermission{
+		"r1": {{ID: "p-custom", Resource: "patient", Action: "read", Scope: "custom"}},
+		"r2": {{ID: "bp-a", Resource: "patient", Action: "read", Scope: "branch"}},
+	}
+	mapped := map[string][]string{}
 	f := &fakeRepo{
+		roles: []*db.BunTenantRole{
+			{ID: "r1", Name: "therapist", TenantID: strptr("t1"), BranchID: strptr("b1"), IsActive: true},
+			{ID: "r2", Name: "branch_admin", TenantID: strptr("t1"), BranchID: strptr("b1"), IsActive: true},
+		},
 		permsByRole:  permsByRole,
 		appByName:    &db.BunApp{ID: "app1", Name: "clinic-web", DisplayName: "Clinic"},
 		appRoles:     roles,
 		appPerms:     perms,
 		appRolePerms: grants,
 		replacePerms: func(roleID string, ids []string) error {
-			allMapped = append(allMapped, append([]string(nil), ids...))
+			mapped[roleID] = append([]string(nil), ids...)
 			return nil
 		},
 	}
 	svc, _, _ := newSvc(f)
 
-	seeded, err := svc.SeedBranchDefaults(context.Background(), "b1")
-	if err != nil {
+	if _, err := svc.SeedBranchDefaults(context.Background(), "b1"); err != nil {
 		t.Fatalf("SeedBranchDefaults: %v", err)
 	}
-	if len(seeded) != 7 {
-		t.Fatalf("expected all 7 standard branch roles back, got %d", len(seeded))
+	got, ok := mapped["r1"]
+	if !ok {
+		t.Fatal("expected the role without app grants to be mapped")
 	}
-	// Therapist already mapped in the fake: must not be re-mapped.
-	for _, ids := range allMapped {
-		for _, id := range ids {
-			if id == "p1" {
-				t.Fatal("must not remap a role that already has permissions")
-			}
-		}
+	has := map[string]bool{}
+	for _, id := range got {
+		has[id] = true
 	}
-	// But the other roles were created fresh with empty perms → mapped.
-	nonEmpty := false
-	for _, ids := range allMapped {
-		if len(ids) > 0 {
-			nonEmpty = true
-		}
+	if !has["p-custom"] {
+		t.Fatalf("custom permission must be preserved, got %v", got)
 	}
-	if !nonEmpty {
-		t.Fatal("expected mapping for freshly created roles")
+	if len(got) <= 1 {
+		t.Fatalf("blueprint grants must be added alongside, got %v", got)
+	}
+	if _, ok := mapped["r2"]; ok {
+		t.Fatal("a role already carrying app grants must be left untouched")
 	}
 }
 
@@ -295,6 +318,97 @@ func TestSeedBranchDefaultsBranchNotFound(t *testing.T) {
 	svc, _, _ := newSvc(f)
 	if _, err := svc.SeedBranchDefaults(context.Background(), "nope"); err == nil {
 		t.Fatal("expected error for unknown branch")
+	}
+}
+
+func TestSeedBranchDefaultsSeedsEachEnabledApp(t *testing.T) {
+	var created []string
+	f := &fakeRepo{
+		branchApps: map[string]map[string]bool{"b1": {"app1": true, "hr1": true}},
+		rolesByApp: map[string][]*db.BunAppRole{
+			"app1": {{ID: "ar1", AppID: "app1", Name: "receptionist", SortOrder: 0}},
+			"hr1":  {{ID: "hr1", AppID: "hr1", Name: "hr_manager", SortOrder: 0}},
+		},
+		permsByApp: map[string][]*db.BunAppPermission{
+			"app1": {{ID: "bp1", AppID: "app1", Resource: "patient", Action: "read", Scope: "branch"}},
+			"hr1":  {{ID: "hp1", AppID: "hr1", Resource: "hr.staff", Action: "read", Scope: "branch"}},
+		},
+		grantsByApp: map[string][]*db.BunAppRolePermission{
+			"app1": {{AppID: "app1", RoleName: "receptionist", Resource: "patient", Action: "read", Scope: "branch"}},
+			"hr1":  {{AppID: "hr1", RoleName: "hr_manager", Resource: "hr.staff", Action: "read", Scope: "branch"}},
+		},
+		createRole: func(role *db.BunTenantRole) error {
+			created = append(created, role.Name)
+			return nil
+		},
+	}
+	svc, _, _ := newSvc(f)
+
+	seeded, err := svc.SeedBranchDefaults(context.Background(), "b1")
+	if err != nil {
+		t.Fatalf("SeedBranchDefaults: %v", err)
+	}
+	if len(seeded) != 2 {
+		t.Fatalf("expected one role per enabled app, got %d", len(seeded))
+	}
+	names := map[string]bool{}
+	for _, n := range created {
+		names[n] = true
+	}
+	if !names["receptionist"] || !names["hr_manager"] {
+		t.Fatalf("both apps must be seeded, created: %v", created)
+	}
+	resources := map[string]bool{}
+	for _, p := range f.createdPerms {
+		resources[p.Resource] = true
+	}
+	if !resources["patient"] || !resources["hr.staff"] {
+		t.Fatalf("both apps need permission definitions, got: %+v", f.createdPerms)
+	}
+}
+
+func TestCreateBranchLinksPrimaryAndHRApps(t *testing.T) {
+	clinic := &db.BunApp{ID: "clinic-id", Name: "clinic-web", DisplayName: "Clinic"}
+	hr := &db.BunApp{ID: "hr-id", Name: "hr-web", DisplayName: "HR"}
+	f := &fakeRepo{
+		tenantByID: testTenant(),
+		appByName:  clinic,
+		appsByName: map[string]*db.BunApp{"clinic-web": clinic, "hr-web": hr},
+	}
+	svc, _, _ := newSvc(f)
+
+	branch, err := svc.CreateBranch(context.Background(), "t1", "Linked Branch", "", nil, "")
+	if err != nil {
+		t.Fatalf("CreateBranch: %v", err)
+	}
+	want := map[branchAppCall]bool{
+		{branchID: branch.ID, appID: "clinic-id", primary: true}: true,
+		{branchID: branch.ID, appID: "hr-id", primary: false}:    true,
+	}
+	if len(f.enabledApps) != 2 {
+		t.Fatalf("expected primary + HR links, got %+v", f.enabledApps)
+	}
+	for _, got := range f.enabledApps {
+		if !want[got] {
+			t.Fatalf("unexpected app link: %+v", got)
+		}
+	}
+}
+
+func TestCreateBranchSkipsHRAppWhenNotInstalled(t *testing.T) {
+	clinic := &db.BunApp{ID: "clinic-id", Name: "clinic-web", DisplayName: "Clinic"}
+	f := &fakeRepo{
+		tenantByID: testTenant(),
+		appByName:  clinic,
+		appsByName: map[string]*db.BunApp{"clinic-web": clinic},
+	}
+	svc, _, _ := newSvc(f)
+
+	if _, err := svc.CreateBranch(context.Background(), "t1", "No HR Branch", "", nil, ""); err != nil {
+		t.Fatalf("branch creation must not depend on the HR catalog row: %v", err)
+	}
+	if len(f.enabledApps) != 1 || f.enabledApps[0].appID != "clinic-id" || !f.enabledApps[0].primary {
+		t.Fatalf("expected only the primary link, got %+v", f.enabledApps)
 	}
 }
 
@@ -315,7 +429,9 @@ func TestSetBranchActive(t *testing.T) {
 }
 
 func TestAssignUserToBranch(t *testing.T) {
-	f := &fakeRepo{byUserTenant: []*model.TenantUserAssignment{testAssignment()}}
+	inactive := testAssignment()
+	inactive.IsActive = false
+	f := &fakeRepo{byUserTenant: []*model.TenantUserAssignment{inactive}}
 	svc, _, _ := newSvc(f)
 
 	got, err := svc.AssignUserToBranch(context.Background(), "u1", "b1", "r1")
@@ -371,5 +487,33 @@ func TestRemoveAssignment(t *testing.T) {
 	f.assignment = nil
 	if err := svc.RemoveAssignment(context.Background(), "missing"); err == nil {
 		t.Fatal("expected error for unknown assignment")
+	}
+}
+
+func TestAssignUserToBranchAllowsSecondRole(t *testing.T) {
+	existing := testAssignment()
+	existing.Role = &db.BunTenantRole{ID: "r-old", Name: "therapist"}
+	reactivated := testAssignment()
+	reactivated.ID = "a2"
+	reactivated.Role = &db.BunTenantRole{ID: "r-new", Name: "hr_admin"}
+	reactivated.IsActive = false
+	f := &fakeRepo{byUserTenant: []*model.TenantUserAssignment{existing, reactivated}}
+	svc, _, _ := newSvc(f)
+
+	if _, err := svc.AssignUserToBranch(context.Background(), "u1", "b1", "r-new"); err != nil {
+		t.Fatalf("a different role on the same branch must be allowed: %v", err)
+	}
+	if f.upserted == nil || f.upserted.roleID != "r-new" {
+		t.Fatalf("second role not written: %+v", f.upserted)
+	}
+}
+
+func TestAssignUserToBranchRejectsExactDuplicate(t *testing.T) {
+	f := &fakeRepo{byUserTenant: []*model.TenantUserAssignment{testAssignment()}}
+	svc, _, _ := newSvc(f)
+
+	// testAssignment() is b1/r1 active — assigning it again must fail.
+	if _, err := svc.AssignUserToBranch(context.Background(), "u1", "b1", "r1"); err == nil {
+		t.Fatal("expected an error for an exact duplicate assignment")
 	}
 }

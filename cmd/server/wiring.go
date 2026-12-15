@@ -11,6 +11,8 @@ import (
 
 	bookingrepo "github.com/clinicmanager/services/booking/repository"
 	bookingservice "github.com/clinicmanager/services/booking/service"
+	hrrepo "github.com/clinicmanager/services/hr/repository"
+	hrservice "github.com/clinicmanager/services/hr/service"
 	mailrepo "github.com/clinicmanager/services/mail/repository"
 	messagingrepo "github.com/clinicmanager/services/messaging/repository"
 	messagingservice "github.com/clinicmanager/services/messaging/service"
@@ -52,6 +54,9 @@ type Repositories struct {
 	Templates     *templaterepo.TemplateRepo
 	Notifications *notificationrepo.NotificationRepository
 	Mail          *mailrepo.OutboxRepo
+	HR            *hrrepo.HRRepositoryImpl
+	HRAttendance  *hrrepo.HRAttendanceRepositoryImpl
+	HRPayroll     *hrrepo.HRPayrollRepositoryImpl
 }
 
 // newRepositories builds one repository per domain on the shared DB pool.
@@ -69,6 +74,9 @@ func newRepositories(db *bun.DB) Repositories {
 		Templates:     templaterepo.NewTemplateRepo(dbSet),
 		Notifications: notificationrepo.NewNotificationRepository(dbSet),
 		Mail:          mailrepo.NewOutboxRepo(db),
+		HR:            hrrepo.NewHRRepository(dbSet),
+		HRAttendance:  hrrepo.NewHRAttendanceRepository(dbSet),
+		HRPayroll:     hrrepo.NewHRPayrollRepository(dbSet),
 	}
 }
 
@@ -84,6 +92,7 @@ type Services struct {
 	Payments      *paymentservice.PaymentService
 	Templates     *templateservice.TemplateService
 	Notifications *notificationservice.NotificationService
+	Hr            *hrservice.HRService
 }
 
 // newServices builds the business-logic layer on top of the repositories.
@@ -315,6 +324,7 @@ func newServices(cfg Config, repos Repositories, redisClient *redis.Client) Serv
 		Payments:      payments,
 		Templates:     templates,
 		Notifications: notificationservice.NewNotificationService(repos.Notifications, redisClient),
+		Hr:            hrservice.NewHRService(repos.HR, repos.HRAttendance, repos.HRPayroll),
 	}
 }
 

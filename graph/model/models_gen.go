@@ -246,6 +246,41 @@ type GuardianUpdateInput struct {
 	IsActive  *bool   `json:"isActive,omitempty"`
 }
 
+type HRPayComponentInput struct {
+	Name   string  `json:"name"`
+	Amount float64 `json:"amount"`
+}
+
+type HRPayStructureInput struct {
+	UserID     string                 `json:"userId"`
+	BaseRate   float64                `json:"baseRate"`
+	RateType   string                 `json:"rateType"`
+	Allowances []*HRPayComponentInput `json:"allowances"`
+	Deductions []*HRPayComponentInput `json:"deductions"`
+	TaxRate    float64                `json:"taxRate"`
+	From       string                 `json:"from"`
+	To         *string                `json:"to,omitempty"`
+}
+
+type HRShiftInput struct {
+	Name         string  `json:"name"`
+	StartTime    string  `json:"startTime"`
+	EndTime      string  `json:"endTime"`
+	GraceMinutes *int    `json:"graceMinutes,omitempty"`
+	RestDays     *string `json:"restDays,omitempty"`
+	IsActive     *bool   `json:"isActive,omitempty"`
+}
+
+type HRStaffProfileInput struct {
+	UserID          string  `json:"userId"`
+	EmployeeNo      *string `json:"employeeNo,omitempty"`
+	JobTitle        *string `json:"jobTitle,omitempty"`
+	EmploymentType  *string `json:"employmentType,omitempty"`
+	HireDate        *string `json:"hireDate,omitempty"`
+	TerminationDate *string `json:"terminationDate,omitempty"`
+	Status          *string `json:"status,omitempty"`
+}
+
 type MessageInput struct {
 	ThreadID string `json:"thread_id"`
 	Body     string `json:"body"`

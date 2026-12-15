@@ -15,8 +15,10 @@ import (
 	"github.com/99designs/gqlgen/graphql/introspection"
 	"github.com/clinicmanager/graph/model"
 	"github.com/clinicmanager/services/booking/db"
-	db3 "github.com/clinicmanager/services/messaging/db"
-	db4 "github.com/clinicmanager/services/notification/db"
+	db3 "github.com/clinicmanager/services/hr/db"
+	"github.com/clinicmanager/services/hr/service"
+	db4 "github.com/clinicmanager/services/messaging/db"
+	db5 "github.com/clinicmanager/services/notification/db"
 	db1 "github.com/clinicmanager/services/patient/db"
 	model1 "github.com/clinicmanager/services/template/model"
 	db2 "github.com/clinicmanager/services/tenant/db"
@@ -43,6 +45,8 @@ type ResolverRoot interface {
 	BranchRoom() BranchRoomResolver
 	BranchSpecialHours() BranchSpecialHoursResolver
 	Guardian() GuardianResolver
+	HRAttendanceRecord() HRAttendanceRecordResolver
+	HRPayslip() HRPayslipResolver
 	Message() MessageResolver
 	MessageParticipant() MessageParticipantResolver
 	MessageThread() MessageThreadResolver
@@ -203,6 +207,13 @@ type ComplexityRoot struct {
 		Timezone          func(childComplexity int) int
 	}
 
+	BranchAppLink struct {
+		AppID     func(childComplexity int) int
+		BranchID  func(childComplexity int) int
+		IsActive  func(childComplexity int) int
+		IsPrimary func(childComplexity int) int
+	}
+
 	BranchHours struct {
 		BranchID     func(childComplexity int) int
 		CloseTime    func(childComplexity int) int
@@ -335,6 +346,131 @@ type ComplexityRoot struct {
 		Phone     func(childComplexity int) int
 	}
 
+	HRAttendanceException struct {
+		BranchID  func(childComplexity int) int
+		DecidedBy func(childComplexity int) int
+		ID        func(childComplexity int) int
+		Kind      func(childComplexity int) int
+		Reason    func(childComplexity int) int
+		Status    func(childComplexity int) int
+		UserID    func(childComplexity int) int
+		WorkDate  func(childComplexity int) int
+	}
+
+	HRAttendanceRecord struct {
+		BranchID func(childComplexity int) int
+		ClockIn  func(childComplexity int) int
+		ClockOut func(childComplexity int) int
+		ID       func(childComplexity int) int
+		Note     func(childComplexity int) int
+		ShiftID  func(childComplexity int) int
+		Source   func(childComplexity int) int
+		UserID   func(childComplexity int) int
+		WorkDate func(childComplexity int) int
+	}
+
+	HRAttendanceSummary struct {
+		ClockIn              func(childComplexity int) int
+		ClockOut             func(childComplexity int) int
+		Date                 func(childComplexity int) int
+		HasPendingCorrection func(childComplexity int) int
+		LateMinutes          func(childComplexity int) int
+		OvertimeMinutes      func(childComplexity int) int
+		ShiftID              func(childComplexity int) int
+		ShiftName            func(childComplexity int) int
+		Status               func(childComplexity int) int
+		UndertimeMinutes     func(childComplexity int) int
+		UserID               func(childComplexity int) int
+	}
+
+	HRComputedPay struct {
+		DaysCredited    func(childComplexity int) int
+		DeductionsTotal func(childComplexity int) int
+		Gross           func(childComplexity int) int
+		Lines           func(childComplexity int) int
+		Net             func(childComplexity int) int
+		OvertimeHours   func(childComplexity int) int
+		RegularHours    func(childComplexity int) int
+		Tax             func(childComplexity int) int
+		UserID          func(childComplexity int) int
+	}
+
+	HRPayLine struct {
+		Amount func(childComplexity int) int
+		Label  func(childComplexity int) int
+	}
+
+	HRPayrollRun struct {
+		ApprovedBy  func(childComplexity int) int
+		BranchID    func(childComplexity int) int
+		ComputedBy  func(childComplexity int) int
+		ID          func(childComplexity int) int
+		PeriodEnd   func(childComplexity int) int
+		PeriodStart func(childComplexity int) int
+		Status      func(childComplexity int) int
+	}
+
+	HRPayslip struct {
+		DaysCredited    func(childComplexity int) int
+		DeductionsTotal func(childComplexity int) int
+		Gross           func(childComplexity int) int
+		ID              func(childComplexity int) int
+		LineItems       func(childComplexity int) int
+		Net             func(childComplexity int) int
+		OvertimeHours   func(childComplexity int) int
+		RegularHours    func(childComplexity int) int
+		RunID           func(childComplexity int) int
+		Tax             func(childComplexity int) int
+		UserID          func(childComplexity int) int
+	}
+
+	HRSalaryStructure struct {
+		Allowances    func(childComplexity int) int
+		BaseRate      func(childComplexity int) int
+		BranchID      func(childComplexity int) int
+		Deductions    func(childComplexity int) int
+		EffectiveFrom func(childComplexity int) int
+		EffectiveTo   func(childComplexity int) int
+		ID            func(childComplexity int) int
+		IsActive      func(childComplexity int) int
+		RateType      func(childComplexity int) int
+		TaxRate       func(childComplexity int) int
+		UserID        func(childComplexity int) int
+	}
+
+	HRShift struct {
+		BranchID     func(childComplexity int) int
+		EndTime      func(childComplexity int) int
+		GraceMinutes func(childComplexity int) int
+		ID           func(childComplexity int) int
+		IsActive     func(childComplexity int) int
+		Name         func(childComplexity int) int
+		RestDays     func(childComplexity int) int
+		StartTime    func(childComplexity int) int
+	}
+
+	HRShiftAssignment struct {
+		BranchID      func(childComplexity int) int
+		EffectiveFrom func(childComplexity int) int
+		EffectiveTo   func(childComplexity int) int
+		ID            func(childComplexity int) int
+		ShiftID       func(childComplexity int) int
+		UserID        func(childComplexity int) int
+	}
+
+	HRStaffProfile struct {
+		BranchID        func(childComplexity int) int
+		EmployeeNo      func(childComplexity int) int
+		EmploymentType  func(childComplexity int) int
+		HireDate        func(childComplexity int) int
+		ID              func(childComplexity int) int
+		JobTitle        func(childComplexity int) int
+		Status          func(childComplexity int) int
+		TenantID        func(childComplexity int) int
+		TerminationDate func(childComplexity int) int
+		UserID          func(childComplexity int) int
+	}
+
 	Message struct {
 		Body      func(childComplexity int) int
 		CreatedAt func(childComplexity int) int
@@ -384,6 +520,7 @@ type ComplexityRoot struct {
 		AddPatientGuardian             func(childComplexity int, patientID string, guardianID string, relationship string) int
 		AddPatientVital                func(childComplexity int, patientID string, input model.PatientVitalInput) int
 		ArchiveFormTemplate            func(childComplexity int, id string) int
+		AssignHRShift                  func(childComplexity int, branchID string, userID string, shiftID string, from string, to *string) int
 		AssignUserToBranch             func(childComplexity int, userID string, branchID string, roleID string) int
 		CancelAppointment              func(childComplexity int, id string, input model.CancelAppointmentInput) int
 		CompleteAppointment            func(childComplexity int, id string) int
@@ -396,6 +533,7 @@ type ComplexityRoot struct {
 		CreateFormTemplate             func(childComplexity int, input model.FormTemplateInput) int
 		CreateGoal                     func(childComplexity int, input model.GoalInput) int
 		CreateGuardian                 func(childComplexity int, input model.GuardianInput) int
+		CreateHRPayrollRun             func(childComplexity int, branchID string, from string, to string, userIds []string) int
 		CreatePatient                  func(childComplexity int, input model.PatientInput) int
 		CreatePatientAddress           func(childComplexity int, patientID string, input model.PatientAddressInput) int
 		CreatePaymentTopUp             func(childComplexity int, patientID string, amountCents int, appointmentID *string) int
@@ -411,12 +549,14 @@ type ComplexityRoot struct {
 		CreateTherapyDiscipline        func(childComplexity int, input model.CreateTherapyDisciplineInput) int
 		CreateThread                   func(childComplexity int, input model.ThreadInput) int
 		CreateUser                     func(childComplexity int, input model.CreateUserInput) int
+		DecideHRException              func(childComplexity int, branchID string, exceptionID string, status string) int
 		DeleteBranchHours              func(childComplexity int, id string) int
 		DeleteBranchRoom               func(childComplexity int, id string) int
 		DeleteBranchService            func(childComplexity int, id string, reason string) int
 		DeleteBranchSpecialHours       func(childComplexity int, id string) int
 		DeleteGoal                     func(childComplexity int, id string) int
 		DeleteGuardian                 func(childComplexity int, id string) int
+		DeleteHRPayrollRun             func(childComplexity int, branchID string, runID string) int
 		DeleteMessage                  func(childComplexity int, id string) int
 		DeletePatient                  func(childComplexity int, id string) int
 		DeletePractitionerAvailability func(childComplexity int, id string) int
@@ -436,6 +576,8 @@ type ComplexityRoot struct {
 		PayBillWithCredit              func(childComplexity int, billID string) int
 		PublishFormTemplate            func(childComplexity int, id string) int
 		ReactivatePatient              func(childComplexity int, id string) int
+		RecomputeHRPayrollRun          func(childComplexity int, branchID string, runID string, userIds []string) int
+		RecordHRAttendance             func(childComplexity int, branchID string, userID string, date string, clockIn *string, clockOut *string, note *string) int
 		RegisterPublicKey              func(childComplexity int, publicKey string) int
 		ReleaseAppointmentFunds        func(childComplexity int, appointmentID string) int
 		RemoveAppointmentGoal          func(childComplexity int, id string) int
@@ -443,6 +585,7 @@ type ComplexityRoot struct {
 		RemoveParticipant              func(childComplexity int, id string) int
 		RemovePatientGuardian          func(childComplexity int, patientID string, guardianID string) int
 		RemoveUserAppRole              func(childComplexity int, userID string, appRole string) int
+		RequestHRException             func(childComplexity int, branchID string, userID string, date string, kind string, reason *string) int
 		RescheduleAppointment          func(childComplexity int, id string, input model.RescheduleAppointmentInput) int
 		ResendInvite                   func(childComplexity int, id string) int
 		SaveFormTemplate               func(childComplexity int, id string, input model.FormTemplateInput) int
@@ -455,6 +598,8 @@ type ComplexityRoot struct {
 		SetBranchPaymentMode           func(childComplexity int, mode string) int
 		SetBranchService               func(childComplexity int, appointmentTypeID string, disciplineID *string, priceCents int, isOffered bool, requiresProvider bool, providerRoleNames []string) int
 		SetBranchSlotSettings          func(childComplexity int, branchID string, slotMode string, slotCapacity int) int
+		SetHRShiftActive               func(childComplexity int, branchID string, shiftID string, isActive bool) int
+		SetHRStaffStatus               func(childComplexity int, branchID string, userID string, status string) int
 		SetNotificationSubscriptions   func(childComplexity int, topics []*model.NotificationTopicInput) int
 		SetPractitionerHours           func(childComplexity int, practitionerID string, days []*model.PractitionerDayInput) int
 		SetRoleActive                  func(childComplexity int, id string, isActive bool) int
@@ -463,6 +608,8 @@ type ComplexityRoot struct {
 		SetUserAppRole                 func(childComplexity int, userID string, appRole string) int
 		StartAppointment               func(childComplexity int, id string, goalIds []string) int
 		SubmitFormTemplate             func(childComplexity int, input model.SubmitFormTemplateInput) int
+		TransitionHRPayrollRun         func(childComplexity int, branchID string, runID string, to string) int
+		UnassignHRShift                func(childComplexity int, branchID string, assignmentID string) int
 		UpdateAppointment              func(childComplexity int, id string, input model.AppointmentUpdateInput) int
 		UpdateAppointmentGoal          func(childComplexity int, id string, input model.AppointmentGoalUpdateInput) int
 		UpdateAppointmentType          func(childComplexity int, id string, input model.UpdateAppointmentTypeInput) int
@@ -486,6 +633,9 @@ type ComplexityRoot struct {
 		UpdateUser                     func(childComplexity int, id string, input model.UpdateUserInput) int
 		UpgradeFormSubmission          func(childComplexity int, input model.UpgradeFormSubmissionInput) int
 		UpsertBranchRoom               func(childComplexity int, branchID string, name string, roomCapacity int, appointmentTypeIds []string) int
+		UpsertHRSalaryStructure        func(childComplexity int, branchID string, input model.HRPayStructureInput) int
+		UpsertHRShift                  func(childComplexity int, branchID string, shiftID string, input model.HRShiftInput) int
+		UpsertHRStaffProfile           func(childComplexity int, branchID string, input model.HRStaffProfileInput) int
 		UpsertProfile                  func(childComplexity int, input model.UserProfileInput) int
 		UpsertSoapNote                 func(childComplexity int, appointmentID string, input model.SoapNoteInput) int
 	}
@@ -685,6 +835,18 @@ type ComplexityRoot struct {
 		FormTemplate                     func(childComplexity int, id string) int
 		FormTemplates                    func(childComplexity int) int
 		Guardian                         func(childComplexity int, id string) int
+		HrAttendanceDay                  func(childComplexity int, branchID string, userID string, date string) int
+		HrAttendanceRange                func(childComplexity int, branchID string, userIds []string, from string, to string) int
+		HrExceptions                     func(childComplexity int, branchID string, status *string) int
+		HrIsEnrolled                     func(childComplexity int, branchID string, userID string) int
+		HrPayrollPreview                 func(childComplexity int, branchID string, userIds []string, from string, to string) int
+		HrPayrollRuns                    func(childComplexity int, branchID string) int
+		HrPayslips                       func(childComplexity int, runID string, userID *string) int
+		HrSalaryStructures               func(childComplexity int, branchID string) int
+		HrShiftAssignments               func(childComplexity int, branchID string) int
+		HrShifts                         func(childComplexity int, branchID string) int
+		HrStaffProfile                   func(childComplexity int, branchID string, userID string) int
+		HrStaffProfiles                  func(childComplexity int, branchID string) int
 		InviteByToken                    func(childComplexity int, token string) int
 		InvitesByBranch                  func(childComplexity int, branchID string) int
 		MeTenant                         func(childComplexity int) int
@@ -692,6 +854,7 @@ type ComplexityRoot struct {
 		Messages                         func(childComplexity int, threadID string) int
 		Modules                          func(childComplexity int) int
 		MyAssignments                    func(childComplexity int) int
+		MyBranchApps                     func(childComplexity int) int
 		NotificationSubscriptions        func(childComplexity int) int
 		NotificationTopics               func(childComplexity int) int
 		NotificationUnreadCount          func(childComplexity int) int
@@ -961,19 +1124,26 @@ type GuardianResolver interface {
 	Address(ctx context.Context, obj *db1.BunGuardians) (*db2.BunAddress, error)
 	Patient(ctx context.Context, obj *db1.BunGuardians) ([]*db1.BunPatients, error)
 }
+type HRAttendanceRecordResolver interface {
+	ClockIn(ctx context.Context, obj *db3.BunHRAttendanceRecord) (*string, error)
+	ClockOut(ctx context.Context, obj *db3.BunHRAttendanceRecord) (*string, error)
+}
+type HRPayslipResolver interface {
+	LineItems(ctx context.Context, obj *db3.BunHRPayslip) ([]*service.PayLine, error)
+}
 type MessageResolver interface {
-	CreatedAt(ctx context.Context, obj *db3.BunMessage) (string, error)
-	UpdatedAt(ctx context.Context, obj *db3.BunMessage) (string, error)
+	CreatedAt(ctx context.Context, obj *db4.BunMessage) (string, error)
+	UpdatedAt(ctx context.Context, obj *db4.BunMessage) (string, error)
 }
 type MessageParticipantResolver interface {
-	LastReadAt(ctx context.Context, obj *db3.BunMessageParticipant) (string, error)
+	LastReadAt(ctx context.Context, obj *db4.BunMessageParticipant) (string, error)
 }
 type MessageThreadResolver interface {
-	Messages(ctx context.Context, obj *db3.BunMessageThread) ([]*db3.BunMessage, error)
-	Participants(ctx context.Context, obj *db3.BunMessageThread) ([]*db3.BunMessageParticipant, error)
-	ThreadKey(ctx context.Context, obj *db3.BunMessageThread) (*string, error)
-	CreatedAt(ctx context.Context, obj *db3.BunMessageThread) (string, error)
-	UpdatedAt(ctx context.Context, obj *db3.BunMessageThread) (string, error)
+	Messages(ctx context.Context, obj *db4.BunMessageThread) ([]*db4.BunMessage, error)
+	Participants(ctx context.Context, obj *db4.BunMessageThread) ([]*db4.BunMessageParticipant, error)
+	ThreadKey(ctx context.Context, obj *db4.BunMessageThread) (*string, error)
+	CreatedAt(ctx context.Context, obj *db4.BunMessageThread) (string, error)
+	UpdatedAt(ctx context.Context, obj *db4.BunMessageThread) (string, error)
 }
 type MutationResolver interface {
 	CreateFormTemplate(ctx context.Context, input model.FormTemplateInput) (*model1.FormTemplate, error)
@@ -1003,6 +1173,20 @@ type MutationResolver interface {
 	SeedBranchDefaults(ctx context.Context, branchID string) ([]*db2.BunTenantRole, error)
 	AssignUserToBranch(ctx context.Context, userID string, branchID string, roleID string) (*model.TenantUserAssignment, error)
 	RemoveBranchAssignment(ctx context.Context, id string) (bool, error)
+	UpsertHRStaffProfile(ctx context.Context, branchID string, input model.HRStaffProfileInput) (*db3.BunHRStaffProfile, error)
+	SetHRStaffStatus(ctx context.Context, branchID string, userID string, status string) (*db3.BunHRStaffProfile, error)
+	UpsertHRShift(ctx context.Context, branchID string, shiftID string, input model.HRShiftInput) (*db3.BunHRShift, error)
+	SetHRShiftActive(ctx context.Context, branchID string, shiftID string, isActive bool) (*db3.BunHRShift, error)
+	AssignHRShift(ctx context.Context, branchID string, userID string, shiftID string, from string, to *string) (*db3.BunHRShiftAssignment, error)
+	UnassignHRShift(ctx context.Context, branchID string, assignmentID string) (bool, error)
+	RecordHRAttendance(ctx context.Context, branchID string, userID string, date string, clockIn *string, clockOut *string, note *string) (*db3.BunHRAttendanceRecord, error)
+	RequestHRException(ctx context.Context, branchID string, userID string, date string, kind string, reason *string) (*db3.BunHRAttendanceException, error)
+	DecideHRException(ctx context.Context, branchID string, exceptionID string, status string) (*db3.BunHRAttendanceException, error)
+	UpsertHRSalaryStructure(ctx context.Context, branchID string, input model.HRPayStructureInput) (*db3.BunHRSalaryStructure, error)
+	CreateHRPayrollRun(ctx context.Context, branchID string, from string, to string, userIds []string) (*db3.BunHRPayrollRun, error)
+	RecomputeHRPayrollRun(ctx context.Context, branchID string, runID string, userIds []string) (*db3.BunHRPayrollRun, error)
+	TransitionHRPayrollRun(ctx context.Context, branchID string, runID string, to string) (*db3.BunHRPayrollRun, error)
+	DeleteHRPayrollRun(ctx context.Context, branchID string, runID string) (bool, error)
 	CreatePlatformUser(ctx context.Context, input model.CreatePlatformUserInput) (*model.User, error)
 	SetUserAppRole(ctx context.Context, userID string, appRole string) (*model.User, error)
 	RemoveUserAppRole(ctx context.Context, userID string, appRole string) (*model.User, error)
@@ -1058,12 +1242,12 @@ type MutationResolver interface {
 	UpsertSoapNote(ctx context.Context, appointmentID string, input model.SoapNoteInput) (*db.BunSoapNote, error)
 	CreateScheduleException(ctx context.Context, input model.ScheduleExceptionInput) (*db.BunScheduleException, error)
 	DeleteScheduleException(ctx context.Context, id string) (bool, error)
-	CreateThread(ctx context.Context, input model.ThreadInput) (*db3.BunMessageThread, error)
-	UpdateThread(ctx context.Context, id string, input model.ThreadUpdateInput) (*db3.BunMessageThread, error)
+	CreateThread(ctx context.Context, input model.ThreadInput) (*db4.BunMessageThread, error)
+	UpdateThread(ctx context.Context, id string, input model.ThreadUpdateInput) (*db4.BunMessageThread, error)
 	DeleteThread(ctx context.Context, id string) (bool, error)
-	SendMessage(ctx context.Context, input model.MessageInput) (*db3.BunMessage, error)
+	SendMessage(ctx context.Context, input model.MessageInput) (*db4.BunMessage, error)
 	DeleteMessage(ctx context.Context, id string) (bool, error)
-	AddParticipant(ctx context.Context, input model.ParticipantInput) (*db3.BunMessageParticipant, error)
+	AddParticipant(ctx context.Context, input model.ParticipantInput) (*db4.BunMessageParticipant, error)
 	RemoveParticipant(ctx context.Context, id string) (bool, error)
 	MarkThreadRead(ctx context.Context, threadID string) (bool, error)
 	RegisterPublicKey(ctx context.Context, publicKey string) (bool, error)
@@ -1087,8 +1271,8 @@ type MutationResolver interface {
 	SetNotificationSubscriptions(ctx context.Context, topics []*model.NotificationTopicInput) ([]*model.NotificationTopic, error)
 }
 type NotificationResolver interface {
-	ReadAt(ctx context.Context, obj *db4.BunNotification) (*string, error)
-	CreatedAt(ctx context.Context, obj *db4.BunNotification) (string, error)
+	ReadAt(ctx context.Context, obj *db5.BunNotification) (*string, error)
+	CreatedAt(ctx context.Context, obj *db5.BunNotification) (string, error)
 }
 type PatientResolver interface {
 	DateOfBirth(ctx context.Context, obj *db1.BunPatients) (string, error)
@@ -1146,6 +1330,7 @@ type QueryResolver interface {
 	PublishedFormTemplates(ctx context.Context) ([]*model1.FormTemplate, error)
 	AppointmentFormSubmissions(ctx context.Context, appointmentID string) ([]*model1.FormSubmissionView, error)
 	MyAssignments(ctx context.Context) ([]*model.TenantUserAssignment, error)
+	MyBranchApps(ctx context.Context) ([]*db2.BunBranchApp, error)
 	AssignmentsByUser(ctx context.Context, userID string) ([]*model.TenantUserAssignment, error)
 	AllBranches(ctx context.Context) ([]*db2.BunBranch, error)
 	AllAssignments(ctx context.Context, branchID *string) ([]*model.TenantUserAssignment, error)
@@ -1179,10 +1364,10 @@ type QueryResolver interface {
 	TherapyDisciplines(ctx context.Context) ([]*db.BunTherapyDiscipline, error)
 	ScheduleException(ctx context.Context, id string) (*db.BunScheduleException, error)
 	ScheduleExceptions(ctx context.Context, branchID *string, practitionerID *string) ([]*db.BunScheduleException, error)
-	Thread(ctx context.Context, id string) (*db3.BunMessageThread, error)
-	ThreadsByParticipant(ctx context.Context, participantID *string) ([]*db3.BunMessageThread, error)
-	Messages(ctx context.Context, threadID string) ([]*db3.BunMessage, error)
-	Participants(ctx context.Context, threadID string) ([]*db3.BunMessageParticipant, error)
+	Thread(ctx context.Context, id string) (*db4.BunMessageThread, error)
+	ThreadsByParticipant(ctx context.Context, participantID *string) ([]*db4.BunMessageThread, error)
+	Messages(ctx context.Context, threadID string) ([]*db4.BunMessage, error)
+	Participants(ctx context.Context, threadID string) ([]*db4.BunMessageParticipant, error)
 	UserPublicKey(ctx context.Context, userID string) (*string, error)
 	ThreadKey(ctx context.Context, threadID string) (*string, error)
 	Tenants(ctx context.Context, search *string, limit *int, offset *int) ([]*db2.BunTenant, error)
@@ -1199,11 +1384,23 @@ type QueryResolver interface {
 	BranchPaymentMode(ctx context.Context) (string, error)
 	BranchSlotSettings(ctx context.Context, branchID string) (*db.BunBranchSlotSettings, error)
 	BranchRooms(ctx context.Context, branchID string) ([]*db.BunBranchRoom, error)
-	Notifications(ctx context.Context, unreadOnly *bool, limit *int) ([]*db4.BunNotification, error)
+	Notifications(ctx context.Context, unreadOnly *bool, limit *int) ([]*db5.BunNotification, error)
 	NotificationUnreadCount(ctx context.Context) (int, error)
 	NotificationTopics(ctx context.Context) ([]*model.NotificationTopic, error)
 	NotificationSubscriptions(ctx context.Context) ([]*model.NotificationTopic, error)
 	DashboardSummary(ctx context.Context) (*model.DashboardSummary, error)
+	HrStaffProfiles(ctx context.Context, branchID string) ([]*db3.BunHRStaffProfile, error)
+	HrStaffProfile(ctx context.Context, branchID string, userID string) (*db3.BunHRStaffProfile, error)
+	HrIsEnrolled(ctx context.Context, branchID string, userID string) (bool, error)
+	HrShifts(ctx context.Context, branchID string) ([]*db3.BunHRShift, error)
+	HrShiftAssignments(ctx context.Context, branchID string) ([]*db3.BunHRShiftAssignment, error)
+	HrAttendanceDay(ctx context.Context, branchID string, userID string, date string) (*service.AttendanceSummary, error)
+	HrAttendanceRange(ctx context.Context, branchID string, userIds []string, from string, to string) ([]*service.AttendanceSummary, error)
+	HrExceptions(ctx context.Context, branchID string, status *string) ([]*db3.BunHRAttendanceException, error)
+	HrSalaryStructures(ctx context.Context, branchID string) ([]*db3.BunHRSalaryStructure, error)
+	HrPayrollRuns(ctx context.Context, branchID string) ([]*db3.BunHRPayrollRun, error)
+	HrPayslips(ctx context.Context, runID string, userID *string) ([]*db3.BunHRPayslip, error)
+	HrPayrollPreview(ctx context.Context, branchID string, userIds []string, from string, to string) ([]*service.ComputedPay, error)
 }
 type ScheduleExceptionResolver interface {
 	BranchID(ctx context.Context, obj *db.BunScheduleException) (string, error)
@@ -1911,6 +2108,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Branch.Timezone(childComplexity), true
 
+	case "BranchAppLink.appId":
+		if e.ComplexityRoot.BranchAppLink.AppID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchAppLink.AppID(childComplexity), true
+	case "BranchAppLink.branchId":
+		if e.ComplexityRoot.BranchAppLink.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchAppLink.BranchID(childComplexity), true
+	case "BranchAppLink.isActive":
+		if e.ComplexityRoot.BranchAppLink.IsActive == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchAppLink.IsActive(childComplexity), true
+	case "BranchAppLink.isPrimary":
+		if e.ComplexityRoot.BranchAppLink.IsPrimary == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchAppLink.IsPrimary(childComplexity), true
+
 	case "BranchHours.branch_id":
 		if e.ComplexityRoot.BranchHours.BranchID == nil {
 			break
@@ -2482,6 +2704,569 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Guardian.Phone(childComplexity), true
 
+	case "HRAttendanceException.branchId":
+		if e.ComplexityRoot.HRAttendanceException.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceException.BranchID(childComplexity), true
+	case "HRAttendanceException.decidedBy":
+		if e.ComplexityRoot.HRAttendanceException.DecidedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceException.DecidedBy(childComplexity), true
+	case "HRAttendanceException.id":
+		if e.ComplexityRoot.HRAttendanceException.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceException.ID(childComplexity), true
+	case "HRAttendanceException.kind":
+		if e.ComplexityRoot.HRAttendanceException.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceException.Kind(childComplexity), true
+	case "HRAttendanceException.reason":
+		if e.ComplexityRoot.HRAttendanceException.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceException.Reason(childComplexity), true
+	case "HRAttendanceException.status":
+		if e.ComplexityRoot.HRAttendanceException.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceException.Status(childComplexity), true
+	case "HRAttendanceException.userId":
+		if e.ComplexityRoot.HRAttendanceException.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceException.UserID(childComplexity), true
+	case "HRAttendanceException.workDate":
+		if e.ComplexityRoot.HRAttendanceException.WorkDate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceException.WorkDate(childComplexity), true
+
+	case "HRAttendanceRecord.branchId":
+		if e.ComplexityRoot.HRAttendanceRecord.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.BranchID(childComplexity), true
+	case "HRAttendanceRecord.clockIn":
+		if e.ComplexityRoot.HRAttendanceRecord.ClockIn == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.ClockIn(childComplexity), true
+	case "HRAttendanceRecord.clockOut":
+		if e.ComplexityRoot.HRAttendanceRecord.ClockOut == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.ClockOut(childComplexity), true
+	case "HRAttendanceRecord.id":
+		if e.ComplexityRoot.HRAttendanceRecord.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.ID(childComplexity), true
+	case "HRAttendanceRecord.note":
+		if e.ComplexityRoot.HRAttendanceRecord.Note == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.Note(childComplexity), true
+	case "HRAttendanceRecord.shiftId":
+		if e.ComplexityRoot.HRAttendanceRecord.ShiftID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.ShiftID(childComplexity), true
+	case "HRAttendanceRecord.source":
+		if e.ComplexityRoot.HRAttendanceRecord.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.Source(childComplexity), true
+	case "HRAttendanceRecord.userId":
+		if e.ComplexityRoot.HRAttendanceRecord.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.UserID(childComplexity), true
+	case "HRAttendanceRecord.workDate":
+		if e.ComplexityRoot.HRAttendanceRecord.WorkDate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceRecord.WorkDate(childComplexity), true
+
+	case "HRAttendanceSummary.clockIn":
+		if e.ComplexityRoot.HRAttendanceSummary.ClockIn == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.ClockIn(childComplexity), true
+	case "HRAttendanceSummary.clockOut":
+		if e.ComplexityRoot.HRAttendanceSummary.ClockOut == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.ClockOut(childComplexity), true
+	case "HRAttendanceSummary.date":
+		if e.ComplexityRoot.HRAttendanceSummary.Date == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.Date(childComplexity), true
+	case "HRAttendanceSummary.hasPendingCorrection":
+		if e.ComplexityRoot.HRAttendanceSummary.HasPendingCorrection == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.HasPendingCorrection(childComplexity), true
+	case "HRAttendanceSummary.lateMinutes":
+		if e.ComplexityRoot.HRAttendanceSummary.LateMinutes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.LateMinutes(childComplexity), true
+	case "HRAttendanceSummary.overtimeMinutes":
+		if e.ComplexityRoot.HRAttendanceSummary.OvertimeMinutes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.OvertimeMinutes(childComplexity), true
+	case "HRAttendanceSummary.shiftId":
+		if e.ComplexityRoot.HRAttendanceSummary.ShiftID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.ShiftID(childComplexity), true
+	case "HRAttendanceSummary.shiftName":
+		if e.ComplexityRoot.HRAttendanceSummary.ShiftName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.ShiftName(childComplexity), true
+	case "HRAttendanceSummary.status":
+		if e.ComplexityRoot.HRAttendanceSummary.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.Status(childComplexity), true
+	case "HRAttendanceSummary.undertimeMinutes":
+		if e.ComplexityRoot.HRAttendanceSummary.UndertimeMinutes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.UndertimeMinutes(childComplexity), true
+	case "HRAttendanceSummary.userId":
+		if e.ComplexityRoot.HRAttendanceSummary.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRAttendanceSummary.UserID(childComplexity), true
+
+	case "HRComputedPay.daysCredited":
+		if e.ComplexityRoot.HRComputedPay.DaysCredited == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.DaysCredited(childComplexity), true
+	case "HRComputedPay.deductionsTotal":
+		if e.ComplexityRoot.HRComputedPay.DeductionsTotal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.DeductionsTotal(childComplexity), true
+	case "HRComputedPay.gross":
+		if e.ComplexityRoot.HRComputedPay.Gross == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.Gross(childComplexity), true
+	case "HRComputedPay.lines":
+		if e.ComplexityRoot.HRComputedPay.Lines == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.Lines(childComplexity), true
+	case "HRComputedPay.net":
+		if e.ComplexityRoot.HRComputedPay.Net == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.Net(childComplexity), true
+	case "HRComputedPay.overtimeHours":
+		if e.ComplexityRoot.HRComputedPay.OvertimeHours == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.OvertimeHours(childComplexity), true
+	case "HRComputedPay.regularHours":
+		if e.ComplexityRoot.HRComputedPay.RegularHours == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.RegularHours(childComplexity), true
+	case "HRComputedPay.tax":
+		if e.ComplexityRoot.HRComputedPay.Tax == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.Tax(childComplexity), true
+	case "HRComputedPay.userId":
+		if e.ComplexityRoot.HRComputedPay.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRComputedPay.UserID(childComplexity), true
+
+	case "HRPayLine.amount":
+		if e.ComplexityRoot.HRPayLine.Amount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayLine.Amount(childComplexity), true
+	case "HRPayLine.label":
+		if e.ComplexityRoot.HRPayLine.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayLine.Label(childComplexity), true
+
+	case "HRPayrollRun.approvedBy":
+		if e.ComplexityRoot.HRPayrollRun.ApprovedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayrollRun.ApprovedBy(childComplexity), true
+	case "HRPayrollRun.branchId":
+		if e.ComplexityRoot.HRPayrollRun.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayrollRun.BranchID(childComplexity), true
+	case "HRPayrollRun.computedBy":
+		if e.ComplexityRoot.HRPayrollRun.ComputedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayrollRun.ComputedBy(childComplexity), true
+	case "HRPayrollRun.id":
+		if e.ComplexityRoot.HRPayrollRun.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayrollRun.ID(childComplexity), true
+	case "HRPayrollRun.periodEnd":
+		if e.ComplexityRoot.HRPayrollRun.PeriodEnd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayrollRun.PeriodEnd(childComplexity), true
+	case "HRPayrollRun.periodStart":
+		if e.ComplexityRoot.HRPayrollRun.PeriodStart == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayrollRun.PeriodStart(childComplexity), true
+	case "HRPayrollRun.status":
+		if e.ComplexityRoot.HRPayrollRun.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayrollRun.Status(childComplexity), true
+
+	case "HRPayslip.daysCredited":
+		if e.ComplexityRoot.HRPayslip.DaysCredited == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.DaysCredited(childComplexity), true
+	case "HRPayslip.deductionsTotal":
+		if e.ComplexityRoot.HRPayslip.DeductionsTotal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.DeductionsTotal(childComplexity), true
+	case "HRPayslip.gross":
+		if e.ComplexityRoot.HRPayslip.Gross == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.Gross(childComplexity), true
+	case "HRPayslip.id":
+		if e.ComplexityRoot.HRPayslip.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.ID(childComplexity), true
+	case "HRPayslip.lineItems":
+		if e.ComplexityRoot.HRPayslip.LineItems == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.LineItems(childComplexity), true
+	case "HRPayslip.net":
+		if e.ComplexityRoot.HRPayslip.Net == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.Net(childComplexity), true
+	case "HRPayslip.overtimeHours":
+		if e.ComplexityRoot.HRPayslip.OvertimeHours == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.OvertimeHours(childComplexity), true
+	case "HRPayslip.regularHours":
+		if e.ComplexityRoot.HRPayslip.RegularHours == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.RegularHours(childComplexity), true
+	case "HRPayslip.runId":
+		if e.ComplexityRoot.HRPayslip.RunID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.RunID(childComplexity), true
+	case "HRPayslip.tax":
+		if e.ComplexityRoot.HRPayslip.Tax == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.Tax(childComplexity), true
+	case "HRPayslip.userId":
+		if e.ComplexityRoot.HRPayslip.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRPayslip.UserID(childComplexity), true
+
+	case "HRSalaryStructure.allowances":
+		if e.ComplexityRoot.HRSalaryStructure.Allowances == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.Allowances(childComplexity), true
+	case "HRSalaryStructure.baseRate":
+		if e.ComplexityRoot.HRSalaryStructure.BaseRate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.BaseRate(childComplexity), true
+	case "HRSalaryStructure.branchId":
+		if e.ComplexityRoot.HRSalaryStructure.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.BranchID(childComplexity), true
+	case "HRSalaryStructure.deductions":
+		if e.ComplexityRoot.HRSalaryStructure.Deductions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.Deductions(childComplexity), true
+	case "HRSalaryStructure.effectiveFrom":
+		if e.ComplexityRoot.HRSalaryStructure.EffectiveFrom == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.EffectiveFrom(childComplexity), true
+	case "HRSalaryStructure.effectiveTo":
+		if e.ComplexityRoot.HRSalaryStructure.EffectiveTo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.EffectiveTo(childComplexity), true
+	case "HRSalaryStructure.id":
+		if e.ComplexityRoot.HRSalaryStructure.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.ID(childComplexity), true
+	case "HRSalaryStructure.isActive":
+		if e.ComplexityRoot.HRSalaryStructure.IsActive == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.IsActive(childComplexity), true
+	case "HRSalaryStructure.rateType":
+		if e.ComplexityRoot.HRSalaryStructure.RateType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.RateType(childComplexity), true
+	case "HRSalaryStructure.taxRate":
+		if e.ComplexityRoot.HRSalaryStructure.TaxRate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.TaxRate(childComplexity), true
+	case "HRSalaryStructure.userId":
+		if e.ComplexityRoot.HRSalaryStructure.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRSalaryStructure.UserID(childComplexity), true
+
+	case "HRShift.branchId":
+		if e.ComplexityRoot.HRShift.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShift.BranchID(childComplexity), true
+	case "HRShift.endTime":
+		if e.ComplexityRoot.HRShift.EndTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShift.EndTime(childComplexity), true
+	case "HRShift.graceMinutes":
+		if e.ComplexityRoot.HRShift.GraceMinutes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShift.GraceMinutes(childComplexity), true
+	case "HRShift.id":
+		if e.ComplexityRoot.HRShift.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShift.ID(childComplexity), true
+	case "HRShift.isActive":
+		if e.ComplexityRoot.HRShift.IsActive == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShift.IsActive(childComplexity), true
+	case "HRShift.name":
+		if e.ComplexityRoot.HRShift.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShift.Name(childComplexity), true
+	case "HRShift.restDays":
+		if e.ComplexityRoot.HRShift.RestDays == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShift.RestDays(childComplexity), true
+	case "HRShift.startTime":
+		if e.ComplexityRoot.HRShift.StartTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShift.StartTime(childComplexity), true
+
+	case "HRShiftAssignment.branchId":
+		if e.ComplexityRoot.HRShiftAssignment.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShiftAssignment.BranchID(childComplexity), true
+	case "HRShiftAssignment.effectiveFrom":
+		if e.ComplexityRoot.HRShiftAssignment.EffectiveFrom == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShiftAssignment.EffectiveFrom(childComplexity), true
+	case "HRShiftAssignment.effectiveTo":
+		if e.ComplexityRoot.HRShiftAssignment.EffectiveTo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShiftAssignment.EffectiveTo(childComplexity), true
+	case "HRShiftAssignment.id":
+		if e.ComplexityRoot.HRShiftAssignment.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShiftAssignment.ID(childComplexity), true
+	case "HRShiftAssignment.shiftId":
+		if e.ComplexityRoot.HRShiftAssignment.ShiftID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShiftAssignment.ShiftID(childComplexity), true
+	case "HRShiftAssignment.userId":
+		if e.ComplexityRoot.HRShiftAssignment.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRShiftAssignment.UserID(childComplexity), true
+
+	case "HRStaffProfile.branchId":
+		if e.ComplexityRoot.HRStaffProfile.BranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.BranchID(childComplexity), true
+	case "HRStaffProfile.employeeNo":
+		if e.ComplexityRoot.HRStaffProfile.EmployeeNo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.EmployeeNo(childComplexity), true
+	case "HRStaffProfile.employmentType":
+		if e.ComplexityRoot.HRStaffProfile.EmploymentType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.EmploymentType(childComplexity), true
+	case "HRStaffProfile.hireDate":
+		if e.ComplexityRoot.HRStaffProfile.HireDate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.HireDate(childComplexity), true
+	case "HRStaffProfile.id":
+		if e.ComplexityRoot.HRStaffProfile.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.ID(childComplexity), true
+	case "HRStaffProfile.jobTitle":
+		if e.ComplexityRoot.HRStaffProfile.JobTitle == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.JobTitle(childComplexity), true
+	case "HRStaffProfile.status":
+		if e.ComplexityRoot.HRStaffProfile.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.Status(childComplexity), true
+	case "HRStaffProfile.tenantId":
+		if e.ComplexityRoot.HRStaffProfile.TenantID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.TenantID(childComplexity), true
+	case "HRStaffProfile.terminationDate":
+		if e.ComplexityRoot.HRStaffProfile.TerminationDate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.TerminationDate(childComplexity), true
+	case "HRStaffProfile.userId":
+		if e.ComplexityRoot.HRStaffProfile.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HRStaffProfile.UserID(childComplexity), true
+
 	case "Message.body":
 		if e.ComplexityRoot.Message.Body == nil {
 			break
@@ -2727,6 +3512,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ArchiveFormTemplate(childComplexity, args["id"].(string)), true
+	case "Mutation.assignHRShift":
+		if e.ComplexityRoot.Mutation.AssignHRShift == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_assignHRShift_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AssignHRShift(childComplexity, args["branchId"].(string), args["userId"].(string), args["shiftId"].(string), args["from"].(string), args["to"].(*string)), true
 	case "Mutation.assignUserToBranch":
 		if e.ComplexityRoot.Mutation.AssignUserToBranch == nil {
 			break
@@ -2859,6 +3655,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateGuardian(childComplexity, args["input"].(model.GuardianInput)), true
+	case "Mutation.createHRPayrollRun":
+		if e.ComplexityRoot.Mutation.CreateHRPayrollRun == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createHRPayrollRun_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateHRPayrollRun(childComplexity, args["branchId"].(string), args["from"].(string), args["to"].(string), args["userIds"].([]string)), true
 	case "Mutation.createPatient":
 		if e.ComplexityRoot.Mutation.CreatePatient == nil {
 			break
@@ -3024,6 +3831,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateUser(childComplexity, args["input"].(model.CreateUserInput)), true
+	case "Mutation.decideHRException":
+		if e.ComplexityRoot.Mutation.DecideHRException == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_decideHRException_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DecideHRException(childComplexity, args["branchId"].(string), args["exceptionId"].(string), args["status"].(string)), true
 	case "Mutation.deleteBranchHours":
 		if e.ComplexityRoot.Mutation.DeleteBranchHours == nil {
 			break
@@ -3090,6 +3908,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteGuardian(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteHRPayrollRun":
+		if e.ComplexityRoot.Mutation.DeleteHRPayrollRun == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteHRPayrollRun_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteHRPayrollRun(childComplexity, args["branchId"].(string), args["runId"].(string)), true
 	case "Mutation.deleteMessage":
 		if e.ComplexityRoot.Mutation.DeleteMessage == nil {
 			break
@@ -3294,6 +4123,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ReactivatePatient(childComplexity, args["id"].(string)), true
+	case "Mutation.recomputeHRPayrollRun":
+		if e.ComplexityRoot.Mutation.RecomputeHRPayrollRun == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_recomputeHRPayrollRun_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RecomputeHRPayrollRun(childComplexity, args["branchId"].(string), args["runId"].(string), args["userIds"].([]string)), true
+	case "Mutation.recordHRAttendance":
+		if e.ComplexityRoot.Mutation.RecordHRAttendance == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_recordHRAttendance_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RecordHRAttendance(childComplexity, args["branchId"].(string), args["userId"].(string), args["date"].(string), args["clockIn"].(*string), args["clockOut"].(*string), args["note"].(*string)), true
 	case "Mutation.registerPublicKey":
 		if e.ComplexityRoot.Mutation.RegisterPublicKey == nil {
 			break
@@ -3371,6 +4222,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RemoveUserAppRole(childComplexity, args["userId"].(string), args["appRole"].(string)), true
+	case "Mutation.requestHRException":
+		if e.ComplexityRoot.Mutation.RequestHRException == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_requestHRException_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RequestHRException(childComplexity, args["branchId"].(string), args["userId"].(string), args["date"].(string), args["kind"].(string), args["reason"].(*string)), true
 	case "Mutation.rescheduleAppointment":
 		if e.ComplexityRoot.Mutation.RescheduleAppointment == nil {
 			break
@@ -3503,6 +4365,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetBranchSlotSettings(childComplexity, args["branchId"].(string), args["slotMode"].(string), args["slotCapacity"].(int)), true
+	case "Mutation.setHRShiftActive":
+		if e.ComplexityRoot.Mutation.SetHRShiftActive == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setHRShiftActive_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetHRShiftActive(childComplexity, args["branchId"].(string), args["shiftId"].(string), args["isActive"].(bool)), true
+	case "Mutation.setHRStaffStatus":
+		if e.ComplexityRoot.Mutation.SetHRStaffStatus == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setHRStaffStatus_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetHRStaffStatus(childComplexity, args["branchId"].(string), args["userId"].(string), args["status"].(string)), true
 	case "Mutation.setNotificationSubscriptions":
 		if e.ComplexityRoot.Mutation.SetNotificationSubscriptions == nil {
 			break
@@ -3591,6 +4475,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SubmitFormTemplate(childComplexity, args["input"].(model.SubmitFormTemplateInput)), true
+	case "Mutation.transitionHRPayrollRun":
+		if e.ComplexityRoot.Mutation.TransitionHRPayrollRun == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_transitionHRPayrollRun_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.TransitionHRPayrollRun(childComplexity, args["branchId"].(string), args["runId"].(string), args["to"].(string)), true
+	case "Mutation.unassignHRShift":
+		if e.ComplexityRoot.Mutation.UnassignHRShift == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unassignHRShift_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnassignHRShift(childComplexity, args["branchId"].(string), args["assignmentId"].(string)), true
 	case "Mutation.updateAppointment":
 		if e.ComplexityRoot.Mutation.UpdateAppointment == nil {
 			break
@@ -3844,6 +4750,39 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpsertBranchRoom(childComplexity, args["branchId"].(string), args["name"].(string), args["roomCapacity"].(int), args["appointmentTypeIds"].([]string)), true
+	case "Mutation.upsertHRSalaryStructure":
+		if e.ComplexityRoot.Mutation.UpsertHRSalaryStructure == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_upsertHRSalaryStructure_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpsertHRSalaryStructure(childComplexity, args["branchId"].(string), args["input"].(model.HRPayStructureInput)), true
+	case "Mutation.upsertHRShift":
+		if e.ComplexityRoot.Mutation.UpsertHRShift == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_upsertHRShift_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpsertHRShift(childComplexity, args["branchId"].(string), args["shiftId"].(string), args["input"].(model.HRShiftInput)), true
+	case "Mutation.upsertHRStaffProfile":
+		if e.ComplexityRoot.Mutation.UpsertHRStaffProfile == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_upsertHRStaffProfile_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpsertHRStaffProfile(childComplexity, args["branchId"].(string), args["input"].(model.HRStaffProfileInput)), true
 	case "Mutation.upsertProfile":
 		if e.ComplexityRoot.Mutation.UpsertProfile == nil {
 			break
@@ -4888,6 +5827,138 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Guardian(childComplexity, args["id"].(string)), true
+	case "Query.hrAttendanceDay":
+		if e.ComplexityRoot.Query.HrAttendanceDay == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrAttendanceDay_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrAttendanceDay(childComplexity, args["branchId"].(string), args["userId"].(string), args["date"].(string)), true
+	case "Query.hrAttendanceRange":
+		if e.ComplexityRoot.Query.HrAttendanceRange == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrAttendanceRange_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrAttendanceRange(childComplexity, args["branchId"].(string), args["userIds"].([]string), args["from"].(string), args["to"].(string)), true
+	case "Query.hrExceptions":
+		if e.ComplexityRoot.Query.HrExceptions == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrExceptions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrExceptions(childComplexity, args["branchId"].(string), args["status"].(*string)), true
+	case "Query.hrIsEnrolled":
+		if e.ComplexityRoot.Query.HrIsEnrolled == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrIsEnrolled_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrIsEnrolled(childComplexity, args["branchId"].(string), args["userId"].(string)), true
+	case "Query.hrPayrollPreview":
+		if e.ComplexityRoot.Query.HrPayrollPreview == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrPayrollPreview_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrPayrollPreview(childComplexity, args["branchId"].(string), args["userIds"].([]string), args["from"].(string), args["to"].(string)), true
+	case "Query.hrPayrollRuns":
+		if e.ComplexityRoot.Query.HrPayrollRuns == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrPayrollRuns_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrPayrollRuns(childComplexity, args["branchId"].(string)), true
+	case "Query.hrPayslips":
+		if e.ComplexityRoot.Query.HrPayslips == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrPayslips_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrPayslips(childComplexity, args["runId"].(string), args["userId"].(*string)), true
+	case "Query.hrSalaryStructures":
+		if e.ComplexityRoot.Query.HrSalaryStructures == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrSalaryStructures_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrSalaryStructures(childComplexity, args["branchId"].(string)), true
+	case "Query.hrShiftAssignments":
+		if e.ComplexityRoot.Query.HrShiftAssignments == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrShiftAssignments_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrShiftAssignments(childComplexity, args["branchId"].(string)), true
+	case "Query.hrShifts":
+		if e.ComplexityRoot.Query.HrShifts == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrShifts_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrShifts(childComplexity, args["branchId"].(string)), true
+	case "Query.hrStaffProfile":
+		if e.ComplexityRoot.Query.HrStaffProfile == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrStaffProfile_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrStaffProfile(childComplexity, args["branchId"].(string), args["userId"].(string)), true
+	case "Query.hrStaffProfiles":
+		if e.ComplexityRoot.Query.HrStaffProfiles == nil {
+			break
+		}
+
+		args, err := ec.field_Query_hrStaffProfiles_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.HrStaffProfiles(childComplexity, args["branchId"].(string)), true
 
 	case "Query.inviteByToken":
 		if e.ComplexityRoot.Query.InviteByToken == nil {
@@ -4946,6 +6017,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MyAssignments(childComplexity), true
+	case "Query.myBranchApps":
+		if e.ComplexityRoot.Query.MyBranchApps == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.MyBranchApps(childComplexity), true
 	case "Query.notificationSubscriptions":
 		if e.ComplexityRoot.Query.NotificationSubscriptions == nil {
 			break
@@ -6125,6 +7202,10 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputGoalUpdateInput,
 		ec.unmarshalInputGuardianInput,
 		ec.unmarshalInputGuardianUpdateInput,
+		ec.unmarshalInputHRPayComponentInput,
+		ec.unmarshalInputHRPayStructureInput,
+		ec.unmarshalInputHRShiftInput,
+		ec.unmarshalInputHRStaffProfileInput,
 		ec.unmarshalInputMessageInput,
 		ec.unmarshalInputNotificationTopicInput,
 		ec.unmarshalInputParticipantInput,
@@ -6417,6 +7498,13 @@ type TenantUserAssignment {
   updatedAt: String
   updatedBy: String
   updatedAction: String
+  isActive: Boolean!
+}
+
+type BranchAppLink {
+  branchId: ID!
+  appId: ID!
+  isPrimary: Boolean!
   isActive: Boolean!
 }
 
@@ -7193,6 +8281,173 @@ input ParticipantInput {
   role: String!
 }
 
+# ---------- HR domain ----------
+# Employment roster, attendance and payroll. Every HR operation requires an
+# active HR-app link on the branch (RequireHRApp) — clinic context alone is
+# never enough, even for branch admins.
+#
+# Dates are YYYY-MM-DD strings throughout HR (hire, termination, periods),
+# validated in the service — consistent with the schema's string timestamps.
+type HRStaffProfile {
+  id: ID!
+  tenantId: String!
+  branchId: ID!
+  userId: ID!
+  employeeNo: String
+  jobTitle: String
+  employmentType: String!
+  hireDate: String
+  terminationDate: String
+  status: String!
+}
+
+input HRStaffProfileInput {
+  userId: ID!
+  employeeNo: String
+  jobTitle: String
+  employmentType: String
+  hireDate: String
+  terminationDate: String
+  status: String
+}
+
+type HRShift {
+  id: ID!
+  branchId: ID!
+  name: String!
+  startTime: String!
+  endTime: String!
+  graceMinutes: Int!
+  restDays: String!
+  isActive: Boolean!
+}
+
+type HRShiftAssignment {
+  id: ID!
+  branchId: ID!
+  userId: ID!
+  shiftId: ID!
+  effectiveFrom: String!
+  effectiveTo: String
+}
+
+type HRAttendanceRecord {
+  id: ID!
+  branchId: ID!
+  userId: ID!
+  workDate: String!
+  shiftId: ID
+  clockIn: String
+  clockOut: String
+  source: String!
+  note: String
+}
+
+type HRAttendanceException {
+  id: ID!
+  branchId: ID!
+  userId: ID!
+  workDate: String!
+  kind: String!
+  status: String!
+  reason: String
+  decidedBy: ID
+}
+
+type HRAttendanceSummary {
+  userId: ID!
+  date: String!
+  shiftId: ID
+  shiftName: String
+  clockIn: String
+  clockOut: String
+  lateMinutes: Int!
+  undertimeMinutes: Int!
+  overtimeMinutes: Int!
+  status: String!
+  hasPendingCorrection: Boolean!
+}
+
+input HRPayComponentInput {
+  name: String!
+  amount: Float!
+}
+
+type HRPayLine {
+  label: String!
+  amount: Float!
+}
+
+type HRSalaryStructure {
+  id: ID!
+  branchId: ID!
+  userId: ID!
+  baseRate: Float!
+  rateType: String!
+  allowances: String!
+  deductions: String!
+  taxRate: Float!
+  effectiveFrom: String!
+  effectiveTo: String
+  isActive: Boolean!
+}
+
+input HRPayStructureInput {
+  userId: ID!
+  baseRate: Float!
+  rateType: String!
+  allowances: [HRPayComponentInput!]!
+  deductions: [HRPayComponentInput!]!
+  taxRate: Float!
+  from: String!
+  to: String
+}
+
+type HRPayrollRun {
+  id: ID!
+  branchId: ID!
+  periodStart: String!
+  periodEnd: String!
+  status: String!
+  computedBy: ID
+  approvedBy: ID
+}
+
+type HRPayslip {
+  id: ID!
+  runId: ID!
+  userId: ID!
+  gross: Float!
+  deductionsTotal: Float!
+  tax: Float!
+  net: Float!
+  regularHours: Float!
+  overtimeHours: Float!
+  daysCredited: Int!
+  lineItems: [HRPayLine!]!
+}
+
+type HRComputedPay {
+  userId: ID!
+  gross: Float!
+  deductionsTotal: Float!
+  tax: Float!
+  net: Float!
+  regularHours: Float!
+  overtimeHours: Float!
+  daysCredited: Int!
+  lines: [HRPayLine!]!
+}
+
+input HRShiftInput {
+  name: String!
+  startTime: String!
+  endTime: String!
+  graceMinutes: Int
+  restDays: String
+  isActive: Boolean
+}
+
 # ---------- Platform admin (super_admin only) ----------
 input CreateTenantInput {
   name: String!
@@ -7323,6 +8578,7 @@ type Query {
   publishedFormTemplates: [FormTemplate!]!
   appointmentFormSubmissions(appointmentId: ID!): [AppointmentFormSubmission!]!
   myAssignments: [TenantUserAssignment!]!
+  myBranchApps: [BranchAppLink!]!
   assignmentsByUser(userId: ID!): [TenantUserAssignment!]!
   allBranches: [Branch!]!
   allAssignments(branchId: ID): [TenantUserAssignment!]!
@@ -7381,6 +8637,18 @@ type Query {
   notificationTopics: [NotificationTopic!]!
   notificationSubscriptions: [NotificationTopic!]!
   dashboardSummary: DashboardSummary!
+  hrStaffProfiles(branchId: ID!): [HRStaffProfile!]!
+  hrStaffProfile(branchId: ID!, userId: ID!): HRStaffProfile
+  hrIsEnrolled(branchId: ID!, userId: ID!): Boolean!
+  hrShifts(branchId: ID!): [HRShift!]!
+  hrShiftAssignments(branchId: ID!): [HRShiftAssignment!]!
+  hrAttendanceDay(branchId: ID!, userId: ID!, date: String!): HRAttendanceSummary!
+  hrAttendanceRange(branchId: ID!, userIds: [ID!]!, from: String!, to: String!): [HRAttendanceSummary!]!
+  hrExceptions(branchId: ID!, status: String): [HRAttendanceException!]!
+  hrSalaryStructures(branchId: ID!): [HRSalaryStructure!]!
+  hrPayrollRuns(branchId: ID!): [HRPayrollRun!]!
+  hrPayslips(runId: ID!, userId: ID): [HRPayslip!]!
+  hrPayrollPreview(branchId: ID!, userIds: [ID!]!, from: String!, to: String!): [HRComputedPay!]!
 }
 
 type Mutation {
@@ -7411,6 +8679,20 @@ type Mutation {
   seedBranchDefaults(branchId: ID!): [TenantRole!]!
   assignUserToBranch(userId: ID!, branchId: ID!, roleId: ID!): TenantUserAssignment!
   removeBranchAssignment(id: ID!): Boolean!
+  upsertHRStaffProfile(branchId: ID!, input: HRStaffProfileInput!): HRStaffProfile!
+  setHRStaffStatus(branchId: ID!, userId: ID!, status: String!): HRStaffProfile!
+  upsertHRShift(branchId: ID!, shiftId: ID!, input: HRShiftInput!): HRShift!
+  setHRShiftActive(branchId: ID!, shiftId: ID!, isActive: Boolean!): HRShift!
+  assignHRShift(branchId: ID!, userId: ID!, shiftId: ID!, from: String!, to: String): HRShiftAssignment!
+  unassignHRShift(branchId: ID!, assignmentId: ID!): Boolean!
+  recordHRAttendance(branchId: ID!, userId: ID!, date: String!, clockIn: String, clockOut: String, note: String): HRAttendanceRecord!
+  requestHRException(branchId: ID!, userId: ID!, date: String!, kind: String!, reason: String): HRAttendanceException!
+  decideHRException(branchId: ID!, exceptionId: ID!, status: String!): HRAttendanceException!
+  upsertHRSalaryStructure(branchId: ID!, input: HRPayStructureInput!): HRSalaryStructure!
+  createHRPayrollRun(branchId: ID!, from: String!, to: String!, userIds: [ID!]!): HRPayrollRun!
+  recomputeHRPayrollRun(branchId: ID!, runId: ID!, userIds: [ID!]!): HRPayrollRun!
+  transitionHRPayrollRun(branchId: ID!, runId: ID!, to: String!): HRPayrollRun!
+  deleteHRPayrollRun(branchId: ID!, runId: ID!): Boolean!
   createPlatformUser(input: CreatePlatformUserInput!): User!
   setUserAppRole(userId: ID!, appRole: String!): User!
   removeUserAppRole(userId: ID!, appRole: String!): User!
@@ -7792,6 +9074,20 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 	return nil, fmt.Errorf("no field named %q was found under type Branch", field.Name)
 }
 
+func (ec *executionContext) childFields_BranchAppLink(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "branchId":
+		return ec.fieldContext_BranchAppLink_branchId(ctx, field)
+	case "appId":
+		return ec.fieldContext_BranchAppLink_appId(ctx, field)
+	case "isPrimary":
+		return ec.fieldContext_BranchAppLink_isPrimary(ctx, field)
+	case "isActive":
+		return ec.fieldContext_BranchAppLink_isActive(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type BranchAppLink", field.Name)
+}
+
 func (ec *executionContext) childFields_BranchHours(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -8054,6 +9350,256 @@ func (ec *executionContext) childFields_Guardian(ctx context.Context, field grap
 		return ec.fieldContext_Guardian_patient(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Guardian", field.Name)
+}
+
+func (ec *executionContext) childFields_HRAttendanceException(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_HRAttendanceException_id(ctx, field)
+	case "branchId":
+		return ec.fieldContext_HRAttendanceException_branchId(ctx, field)
+	case "userId":
+		return ec.fieldContext_HRAttendanceException_userId(ctx, field)
+	case "workDate":
+		return ec.fieldContext_HRAttendanceException_workDate(ctx, field)
+	case "kind":
+		return ec.fieldContext_HRAttendanceException_kind(ctx, field)
+	case "status":
+		return ec.fieldContext_HRAttendanceException_status(ctx, field)
+	case "reason":
+		return ec.fieldContext_HRAttendanceException_reason(ctx, field)
+	case "decidedBy":
+		return ec.fieldContext_HRAttendanceException_decidedBy(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRAttendanceException", field.Name)
+}
+
+func (ec *executionContext) childFields_HRAttendanceRecord(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_HRAttendanceRecord_id(ctx, field)
+	case "branchId":
+		return ec.fieldContext_HRAttendanceRecord_branchId(ctx, field)
+	case "userId":
+		return ec.fieldContext_HRAttendanceRecord_userId(ctx, field)
+	case "workDate":
+		return ec.fieldContext_HRAttendanceRecord_workDate(ctx, field)
+	case "shiftId":
+		return ec.fieldContext_HRAttendanceRecord_shiftId(ctx, field)
+	case "clockIn":
+		return ec.fieldContext_HRAttendanceRecord_clockIn(ctx, field)
+	case "clockOut":
+		return ec.fieldContext_HRAttendanceRecord_clockOut(ctx, field)
+	case "source":
+		return ec.fieldContext_HRAttendanceRecord_source(ctx, field)
+	case "note":
+		return ec.fieldContext_HRAttendanceRecord_note(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRAttendanceRecord", field.Name)
+}
+
+func (ec *executionContext) childFields_HRAttendanceSummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userId":
+		return ec.fieldContext_HRAttendanceSummary_userId(ctx, field)
+	case "date":
+		return ec.fieldContext_HRAttendanceSummary_date(ctx, field)
+	case "shiftId":
+		return ec.fieldContext_HRAttendanceSummary_shiftId(ctx, field)
+	case "shiftName":
+		return ec.fieldContext_HRAttendanceSummary_shiftName(ctx, field)
+	case "clockIn":
+		return ec.fieldContext_HRAttendanceSummary_clockIn(ctx, field)
+	case "clockOut":
+		return ec.fieldContext_HRAttendanceSummary_clockOut(ctx, field)
+	case "lateMinutes":
+		return ec.fieldContext_HRAttendanceSummary_lateMinutes(ctx, field)
+	case "undertimeMinutes":
+		return ec.fieldContext_HRAttendanceSummary_undertimeMinutes(ctx, field)
+	case "overtimeMinutes":
+		return ec.fieldContext_HRAttendanceSummary_overtimeMinutes(ctx, field)
+	case "status":
+		return ec.fieldContext_HRAttendanceSummary_status(ctx, field)
+	case "hasPendingCorrection":
+		return ec.fieldContext_HRAttendanceSummary_hasPendingCorrection(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRAttendanceSummary", field.Name)
+}
+
+func (ec *executionContext) childFields_HRComputedPay(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userId":
+		return ec.fieldContext_HRComputedPay_userId(ctx, field)
+	case "gross":
+		return ec.fieldContext_HRComputedPay_gross(ctx, field)
+	case "deductionsTotal":
+		return ec.fieldContext_HRComputedPay_deductionsTotal(ctx, field)
+	case "tax":
+		return ec.fieldContext_HRComputedPay_tax(ctx, field)
+	case "net":
+		return ec.fieldContext_HRComputedPay_net(ctx, field)
+	case "regularHours":
+		return ec.fieldContext_HRComputedPay_regularHours(ctx, field)
+	case "overtimeHours":
+		return ec.fieldContext_HRComputedPay_overtimeHours(ctx, field)
+	case "daysCredited":
+		return ec.fieldContext_HRComputedPay_daysCredited(ctx, field)
+	case "lines":
+		return ec.fieldContext_HRComputedPay_lines(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRComputedPay", field.Name)
+}
+
+func (ec *executionContext) childFields_HRPayLine(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "label":
+		return ec.fieldContext_HRPayLine_label(ctx, field)
+	case "amount":
+		return ec.fieldContext_HRPayLine_amount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRPayLine", field.Name)
+}
+
+func (ec *executionContext) childFields_HRPayrollRun(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_HRPayrollRun_id(ctx, field)
+	case "branchId":
+		return ec.fieldContext_HRPayrollRun_branchId(ctx, field)
+	case "periodStart":
+		return ec.fieldContext_HRPayrollRun_periodStart(ctx, field)
+	case "periodEnd":
+		return ec.fieldContext_HRPayrollRun_periodEnd(ctx, field)
+	case "status":
+		return ec.fieldContext_HRPayrollRun_status(ctx, field)
+	case "computedBy":
+		return ec.fieldContext_HRPayrollRun_computedBy(ctx, field)
+	case "approvedBy":
+		return ec.fieldContext_HRPayrollRun_approvedBy(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRPayrollRun", field.Name)
+}
+
+func (ec *executionContext) childFields_HRPayslip(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_HRPayslip_id(ctx, field)
+	case "runId":
+		return ec.fieldContext_HRPayslip_runId(ctx, field)
+	case "userId":
+		return ec.fieldContext_HRPayslip_userId(ctx, field)
+	case "gross":
+		return ec.fieldContext_HRPayslip_gross(ctx, field)
+	case "deductionsTotal":
+		return ec.fieldContext_HRPayslip_deductionsTotal(ctx, field)
+	case "tax":
+		return ec.fieldContext_HRPayslip_tax(ctx, field)
+	case "net":
+		return ec.fieldContext_HRPayslip_net(ctx, field)
+	case "regularHours":
+		return ec.fieldContext_HRPayslip_regularHours(ctx, field)
+	case "overtimeHours":
+		return ec.fieldContext_HRPayslip_overtimeHours(ctx, field)
+	case "daysCredited":
+		return ec.fieldContext_HRPayslip_daysCredited(ctx, field)
+	case "lineItems":
+		return ec.fieldContext_HRPayslip_lineItems(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRPayslip", field.Name)
+}
+
+func (ec *executionContext) childFields_HRSalaryStructure(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_HRSalaryStructure_id(ctx, field)
+	case "branchId":
+		return ec.fieldContext_HRSalaryStructure_branchId(ctx, field)
+	case "userId":
+		return ec.fieldContext_HRSalaryStructure_userId(ctx, field)
+	case "baseRate":
+		return ec.fieldContext_HRSalaryStructure_baseRate(ctx, field)
+	case "rateType":
+		return ec.fieldContext_HRSalaryStructure_rateType(ctx, field)
+	case "allowances":
+		return ec.fieldContext_HRSalaryStructure_allowances(ctx, field)
+	case "deductions":
+		return ec.fieldContext_HRSalaryStructure_deductions(ctx, field)
+	case "taxRate":
+		return ec.fieldContext_HRSalaryStructure_taxRate(ctx, field)
+	case "effectiveFrom":
+		return ec.fieldContext_HRSalaryStructure_effectiveFrom(ctx, field)
+	case "effectiveTo":
+		return ec.fieldContext_HRSalaryStructure_effectiveTo(ctx, field)
+	case "isActive":
+		return ec.fieldContext_HRSalaryStructure_isActive(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRSalaryStructure", field.Name)
+}
+
+func (ec *executionContext) childFields_HRShift(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_HRShift_id(ctx, field)
+	case "branchId":
+		return ec.fieldContext_HRShift_branchId(ctx, field)
+	case "name":
+		return ec.fieldContext_HRShift_name(ctx, field)
+	case "startTime":
+		return ec.fieldContext_HRShift_startTime(ctx, field)
+	case "endTime":
+		return ec.fieldContext_HRShift_endTime(ctx, field)
+	case "graceMinutes":
+		return ec.fieldContext_HRShift_graceMinutes(ctx, field)
+	case "restDays":
+		return ec.fieldContext_HRShift_restDays(ctx, field)
+	case "isActive":
+		return ec.fieldContext_HRShift_isActive(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRShift", field.Name)
+}
+
+func (ec *executionContext) childFields_HRShiftAssignment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_HRShiftAssignment_id(ctx, field)
+	case "branchId":
+		return ec.fieldContext_HRShiftAssignment_branchId(ctx, field)
+	case "userId":
+		return ec.fieldContext_HRShiftAssignment_userId(ctx, field)
+	case "shiftId":
+		return ec.fieldContext_HRShiftAssignment_shiftId(ctx, field)
+	case "effectiveFrom":
+		return ec.fieldContext_HRShiftAssignment_effectiveFrom(ctx, field)
+	case "effectiveTo":
+		return ec.fieldContext_HRShiftAssignment_effectiveTo(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRShiftAssignment", field.Name)
+}
+
+func (ec *executionContext) childFields_HRStaffProfile(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_HRStaffProfile_id(ctx, field)
+	case "tenantId":
+		return ec.fieldContext_HRStaffProfile_tenantId(ctx, field)
+	case "branchId":
+		return ec.fieldContext_HRStaffProfile_branchId(ctx, field)
+	case "userId":
+		return ec.fieldContext_HRStaffProfile_userId(ctx, field)
+	case "employeeNo":
+		return ec.fieldContext_HRStaffProfile_employeeNo(ctx, field)
+	case "jobTitle":
+		return ec.fieldContext_HRStaffProfile_jobTitle(ctx, field)
+	case "employmentType":
+		return ec.fieldContext_HRStaffProfile_employmentType(ctx, field)
+	case "hireDate":
+		return ec.fieldContext_HRStaffProfile_hireDate(ctx, field)
+	case "terminationDate":
+		return ec.fieldContext_HRStaffProfile_terminationDate(ctx, field)
+	case "status":
+		return ec.fieldContext_HRStaffProfile_status(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HRStaffProfile", field.Name)
 }
 
 func (ec *executionContext) childFields_Message(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -8982,6 +10528,52 @@ func (ec *executionContext) field_Mutation_archiveFormTemplate_args(ctx context.
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_assignHRShift_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "shiftId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["shiftId"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "from",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["from"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "to",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["to"] = arg4
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_assignUserToBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -9171,6 +10763,44 @@ func (ec *executionContext) field_Mutation_createGuardian_args(ctx context.Conte
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_createHRPayrollRun_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "from",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["from"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "to",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["to"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "userIds",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userIds"] = arg3
 	return args, nil
 }
 
@@ -9416,6 +11046,36 @@ func (ec *executionContext) field_Mutation_createUser_args(ctx context.Context, 
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_decideHRException_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "exceptionId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["exceptionId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "status",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["status"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_deleteBranchHours_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -9505,6 +11165,28 @@ func (ec *executionContext) field_Mutation_deleteGuardian_args(ctx context.Conte
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteHRPayrollRun_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "runId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["runId"] = arg1
 	return args, nil
 }
 
@@ -9808,6 +11490,90 @@ func (ec *executionContext) field_Mutation_reactivatePatient_args(ctx context.Co
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_recomputeHRPayrollRun_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "runId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["runId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "userIds",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userIds"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_recordHRAttendance_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "date",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["date"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "clockIn",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["clockIn"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "clockOut",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["clockOut"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "note",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["note"] = arg5
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_registerPublicKey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -9919,6 +11685,52 @@ func (ec *executionContext) field_Mutation_removeUserAppRole_args(ctx context.Co
 		return nil, err
 	}
 	args["appRole"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_requestHRException_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "date",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["date"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "kind",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["kind"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "reason",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["reason"] = arg4
 	return args, nil
 }
 
@@ -10186,6 +11998,66 @@ func (ec *executionContext) field_Mutation_setBranchSlotSettings_args(ctx contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_setHRShiftActive_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "shiftId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["shiftId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "isActive",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["isActive"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setHRStaffStatus_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "status",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["status"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_setNotificationSubscriptions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -10335,6 +12207,58 @@ func (ec *executionContext) field_Mutation_submitFormTemplate_args(ctx context.C
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_transitionHRPayrollRun_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "runId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["runId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "to",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["to"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_unassignHRShift_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "assignmentId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["assignmentId"] = arg1
 	return args, nil
 }
 
@@ -10876,6 +12800,80 @@ func (ec *executionContext) field_Mutation_upsertBranchRoom_args(ctx context.Con
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_upsertHRSalaryStructure_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.HRPayStructureInput, error) {
+			return ec.unmarshalNHRPayStructureInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRPayStructureInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_upsertHRShift_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "shiftId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["shiftId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.HRShiftInput, error) {
+			return ec.unmarshalNHRShiftInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRShiftInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_upsertHRStaffProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.HRStaffProfileInput, error) {
+			return ec.unmarshalNHRStaffProfileInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRStaffProfileInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_upsertProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -11197,6 +13195,270 @@ func (ec *executionContext) field_Query_guardian_args(ctx context.Context, rawAr
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrAttendanceDay_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "date",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["date"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrAttendanceRange_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userIds",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userIds"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "from",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["from"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "to",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["to"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrExceptions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "status",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["status"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrIsEnrolled_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrPayrollPreview_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userIds",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userIds"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "from",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["from"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "to",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["to"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrPayrollRuns_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrPayslips_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "runId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["runId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrSalaryStructures_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrShiftAssignments_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrShifts_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrStaffProfile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_hrStaffProfiles_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branchId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchId"] = arg0
 	return args, nil
 }
 
@@ -14491,6 +16753,98 @@ func (ec *executionContext) fieldContext_Branch_app(_ context.Context, field gra
 	return fc, nil
 }
 
+func (ec *executionContext) _BranchAppLink_branchId(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranchApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchAppLink_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchAppLink_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchAppLink", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _BranchAppLink_appId(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranchApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchAppLink_appId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AppID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchAppLink_appId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchAppLink", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _BranchAppLink_isPrimary(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranchApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchAppLink_isPrimary(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsPrimary, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchAppLink_isPrimary(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchAppLink", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _BranchAppLink_isActive(ctx context.Context, field graphql.CollectedField, obj *db2.BunBranchApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchAppLink_isActive(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsActive, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchAppLink_isActive(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchAppLink", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
 func (ec *executionContext) _BranchHours_id(ctx context.Context, field graphql.CollectedField, obj *db.BunBranchHours) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15648,7 +18002,7 @@ func (ec *executionContext) _DashboardSummary_recentActivity(ctx context.Context
 			return obj.RecentActivity, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*db4.BunNotification) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v []*db5.BunNotification) graphql.Marshaler {
 			return ec.marshalNNotification2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋnotificationᚋdbᚐBunNotificationᚄ(ctx, selections, v)
 		},
 		true,
@@ -16684,7 +19038,2141 @@ func (ec *executionContext) fieldContext_Guardian_patient(_ context.Context, fie
 	return fc, nil
 }
 
-func (ec *executionContext) _Message_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _HRAttendanceException_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceException) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceException_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceException_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceException", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceException_branchId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceException) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceException_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceException_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceException", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceException_userId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceException) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceException_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceException_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceException", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceException_workDate(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceException) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceException_workDate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WorkDate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceException_workDate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceException", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceException_kind(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceException) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceException_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceException_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceException", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceException_status(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceException) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceException_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceException_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceException", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceException_reason(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceException) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceException_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceException_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceException", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceException_decidedBy(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceException) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceException_decidedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DecidedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceException_decidedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceException", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_branchId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_userId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_workDate(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_workDate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WorkDate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_workDate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_shiftId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_shiftId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShiftID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_shiftId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_clockIn(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_clockIn(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.HRAttendanceRecord().ClockIn(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_clockIn(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, true, true, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_clockOut(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_clockOut(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.HRAttendanceRecord().ClockOut(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_clockOut(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, true, true, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_source(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_source(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Source, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_source(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceRecord_note(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRAttendanceRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceRecord_note(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Note, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceRecord_note(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceRecord", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_userId(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_date(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_date(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Date, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_date(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_shiftId(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_shiftId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShiftID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_shiftId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_shiftName(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_shiftName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShiftName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_shiftName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_clockIn(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_clockIn(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ClockIn, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_clockIn(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_clockOut(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_clockOut(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ClockOut, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_clockOut(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_lateMinutes(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_lateMinutes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LateMinutes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_lateMinutes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_undertimeMinutes(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_undertimeMinutes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UndertimeMinutes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_undertimeMinutes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_overtimeMinutes(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_overtimeMinutes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OvertimeMinutes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_overtimeMinutes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_status(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRAttendanceSummary_hasPendingCorrection(ctx context.Context, field graphql.CollectedField, obj *service.AttendanceSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRAttendanceSummary_hasPendingCorrection(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HasPendingCorrection, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRAttendanceSummary_hasPendingCorrection(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRAttendanceSummary", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_userId(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRComputedPay", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_gross(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_gross(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Gross, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_gross(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRComputedPay", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_deductionsTotal(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_deductionsTotal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeductionsTotal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_deductionsTotal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRComputedPay", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_tax(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_tax(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tax, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_tax(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRComputedPay", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_net(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_net(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Net, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_net(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRComputedPay", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_regularHours(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_regularHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RegularHours, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_regularHours(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRComputedPay", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_overtimeHours(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_overtimeHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OvertimeHours, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_overtimeHours(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRComputedPay", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_daysCredited(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_daysCredited(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DaysCredited, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_daysCredited(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRComputedPay", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _HRComputedPay_lines(ctx context.Context, field graphql.CollectedField, obj *service.ComputedPay) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRComputedPay_lines(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Lines, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []service.PayLine) graphql.Marshaler {
+			return ec.marshalNHRPayLine2ᚕgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐPayLineᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRComputedPay_lines(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "HRComputedPay",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRPayLine(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _HRPayLine_label(ctx context.Context, field graphql.CollectedField, obj *service.PayLine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayLine_label(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayLine_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayLine", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayLine_amount(ctx context.Context, field graphql.CollectedField, obj *service.PayLine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayLine_amount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Amount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayLine_amount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayLine", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayrollRun_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayrollRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayrollRun_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayrollRun_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayrollRun", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayrollRun_branchId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayrollRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayrollRun_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayrollRun_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayrollRun", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayrollRun_periodStart(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayrollRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayrollRun_periodStart(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PeriodStart, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayrollRun_periodStart(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayrollRun", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayrollRun_periodEnd(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayrollRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayrollRun_periodEnd(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PeriodEnd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayrollRun_periodEnd(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayrollRun", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayrollRun_status(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayrollRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayrollRun_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayrollRun_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayrollRun", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayrollRun_computedBy(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayrollRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayrollRun_computedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ComputedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayrollRun_computedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayrollRun", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayrollRun_approvedBy(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayrollRun) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayrollRun_approvedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ApprovedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayrollRun_approvedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayrollRun", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_runId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_runId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RunID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_runId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_userId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_gross(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_gross(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Gross, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_gross(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_deductionsTotal(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_deductionsTotal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeductionsTotal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_deductionsTotal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_tax(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_tax(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tax, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_tax(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_net(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_net(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Net, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_net(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_regularHours(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_regularHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RegularHours, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_regularHours(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_overtimeHours(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_overtimeHours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OvertimeHours, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_overtimeHours(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_daysCredited(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_daysCredited(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DaysCredited, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_daysCredited(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRPayslip", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _HRPayslip_lineItems(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRPayslip) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRPayslip_lineItems(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.HRPayslip().LineItems(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*service.PayLine) graphql.Marshaler {
+			return ec.marshalNHRPayLine2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐPayLineᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRPayslip_lineItems(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "HRPayslip",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRPayLine(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _HRSalaryStructure_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_branchId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_userId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_baseRate(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_baseRate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BaseRate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_baseRate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_rateType(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_rateType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RateType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_rateType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_allowances(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_allowances(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Allowances, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_allowances(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_deductions(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_deductions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Deductions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_deductions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_taxRate(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_taxRate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TaxRate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_taxRate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_effectiveFrom(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_effectiveFrom(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EffectiveFrom, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_effectiveFrom(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_effectiveTo(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_effectiveTo(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EffectiveTo, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_effectiveTo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRSalaryStructure_isActive(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRSalaryStructure) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRSalaryStructure_isActive(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsActive, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRSalaryStructure_isActive(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRSalaryStructure", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _HRShift_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShift_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShift_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShift", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRShift_branchId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShift_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShift_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShift", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRShift_name(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShift_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShift_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShift", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRShift_startTime(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShift_startTime(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartTime, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShift_startTime(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShift", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRShift_endTime(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShift_endTime(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EndTime, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShift_endTime(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShift", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRShift_graceMinutes(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShift_graceMinutes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GraceMinutes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShift_graceMinutes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShift", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _HRShift_restDays(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShift_restDays(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RestDays, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShift_restDays(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShift", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRShift_isActive(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShift_isActive(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsActive, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShift_isActive(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShift", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _HRShiftAssignment_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShiftAssignment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShiftAssignment_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShiftAssignment_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShiftAssignment", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRShiftAssignment_branchId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShiftAssignment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShiftAssignment_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShiftAssignment_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShiftAssignment", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRShiftAssignment_userId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShiftAssignment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShiftAssignment_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShiftAssignment_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShiftAssignment", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRShiftAssignment_shiftId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShiftAssignment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShiftAssignment_shiftId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ShiftID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShiftAssignment_shiftId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShiftAssignment", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRShiftAssignment_effectiveFrom(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShiftAssignment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShiftAssignment_effectiveFrom(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EffectiveFrom, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRShiftAssignment_effectiveFrom(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShiftAssignment", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRShiftAssignment_effectiveTo(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRShiftAssignment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRShiftAssignment_effectiveTo(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EffectiveTo, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRShiftAssignment_effectiveTo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRShiftAssignment", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_tenantId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_tenantId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TenantID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_tenantId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_branchId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_branchId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_userId(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_employeeNo(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_employeeNo(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EmployeeNo, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_employeeNo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_jobTitle(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_jobTitle(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.JobTitle, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_jobTitle(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_employmentType(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_employmentType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EmploymentType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_employmentType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_hireDate(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_hireDate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HireDate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_hireDate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_terminationDate(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_terminationDate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TerminationDate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_terminationDate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _HRStaffProfile_status(ctx context.Context, field graphql.CollectedField, obj *db3.BunHRStaffProfile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HRStaffProfile_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HRStaffProfile_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HRStaffProfile", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _Message_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16707,7 +21195,7 @@ func (ec *executionContext) fieldContext_Message_id(_ context.Context, field gra
 	return graphql.NewScalarFieldContext("Message", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _Message_thread_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _Message_thread_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16730,7 +21218,7 @@ func (ec *executionContext) fieldContext_Message_thread_id(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Message", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _Message_sender_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _Message_sender_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16753,7 +21241,7 @@ func (ec *executionContext) fieldContext_Message_sender_id(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Message", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _Message_body(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _Message_body(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16776,7 +21264,7 @@ func (ec *executionContext) fieldContext_Message_body(_ context.Context, field g
 	return graphql.NewScalarFieldContext("Message", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Message_nonce(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _Message_nonce(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16799,7 +21287,7 @@ func (ec *executionContext) fieldContext_Message_nonce(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Message", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Message_is_active(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _Message_is_active(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16822,7 +21310,7 @@ func (ec *executionContext) fieldContext_Message_is_active(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Message", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
-func (ec *executionContext) _Message_created_at(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _Message_created_at(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16845,7 +21333,7 @@ func (ec *executionContext) fieldContext_Message_created_at(_ context.Context, f
 	return graphql.NewScalarFieldContext("Message", field, true, true, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Message_updated_at(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _Message_updated_at(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16868,7 +21356,7 @@ func (ec *executionContext) fieldContext_Message_updated_at(_ context.Context, f
 	return graphql.NewScalarFieldContext("Message", field, true, true, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _MessageParticipant_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageParticipant) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageParticipant_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageParticipant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16891,7 +21379,7 @@ func (ec *executionContext) fieldContext_MessageParticipant_id(_ context.Context
 	return graphql.NewScalarFieldContext("MessageParticipant", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _MessageParticipant_thread_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageParticipant) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageParticipant_thread_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageParticipant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16914,7 +21402,7 @@ func (ec *executionContext) fieldContext_MessageParticipant_thread_id(_ context.
 	return graphql.NewScalarFieldContext("MessageParticipant", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _MessageParticipant_participant_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageParticipant) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageParticipant_participant_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageParticipant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16937,7 +21425,7 @@ func (ec *executionContext) fieldContext_MessageParticipant_participant_id(_ con
 	return graphql.NewScalarFieldContext("MessageParticipant", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _MessageParticipant_role(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageParticipant) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageParticipant_role(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageParticipant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16960,7 +21448,7 @@ func (ec *executionContext) fieldContext_MessageParticipant_role(_ context.Conte
 	return graphql.NewScalarFieldContext("MessageParticipant", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _MessageParticipant_last_read_at(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageParticipant) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageParticipant_last_read_at(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageParticipant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -16983,7 +21471,7 @@ func (ec *executionContext) fieldContext_MessageParticipant_last_read_at(_ conte
 	return graphql.NewScalarFieldContext("MessageParticipant", field, true, true, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _MessageParticipant_is_active(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageParticipant) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageParticipant_is_active(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageParticipant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17006,7 +21494,7 @@ func (ec *executionContext) fieldContext_MessageParticipant_is_active(_ context.
 	return graphql.NewScalarFieldContext("MessageParticipant", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
-func (ec *executionContext) _MessageThread_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17029,7 +21517,7 @@ func (ec *executionContext) fieldContext_MessageThread_id(_ context.Context, fie
 	return graphql.NewScalarFieldContext("MessageThread", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _MessageThread_branch_id(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_branch_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17052,7 +21540,7 @@ func (ec *executionContext) fieldContext_MessageThread_branch_id(_ context.Conte
 	return graphql.NewScalarFieldContext("MessageThread", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _MessageThread_title(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_title(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17075,7 +21563,7 @@ func (ec *executionContext) fieldContext_MessageThread_title(_ context.Context, 
 	return graphql.NewScalarFieldContext("MessageThread", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _MessageThread_type(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_type(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17098,7 +21586,7 @@ func (ec *executionContext) fieldContext_MessageThread_type(_ context.Context, f
 	return graphql.NewScalarFieldContext("MessageThread", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _MessageThread_is_active(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_is_active(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17121,7 +21609,7 @@ func (ec *executionContext) fieldContext_MessageThread_is_active(_ context.Conte
 	return graphql.NewScalarFieldContext("MessageThread", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
-func (ec *executionContext) _MessageThread_messages(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_messages(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17133,7 +21621,7 @@ func (ec *executionContext) _MessageThread_messages(ctx context.Context, field g
 			return ec.Resolvers.MessageThread().Messages(ctx, obj)
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunMessage) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v []*db4.BunMessage) graphql.Marshaler {
 			return ec.marshalNMessage2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageᚄ(ctx, selections, v)
 		},
 		true,
@@ -17153,7 +21641,7 @@ func (ec *executionContext) fieldContext_MessageThread_messages(_ context.Contex
 	return fc, nil
 }
 
-func (ec *executionContext) _MessageThread_participants(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_participants(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17165,7 +21653,7 @@ func (ec *executionContext) _MessageThread_participants(ctx context.Context, fie
 			return ec.Resolvers.MessageThread().Participants(ctx, obj)
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunMessageParticipant) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v []*db4.BunMessageParticipant) graphql.Marshaler {
 			return ec.marshalNMessageParticipant2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipantᚄ(ctx, selections, v)
 		},
 		true,
@@ -17185,7 +21673,7 @@ func (ec *executionContext) fieldContext_MessageThread_participants(_ context.Co
 	return fc, nil
 }
 
-func (ec *executionContext) _MessageThread_threadKey(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_threadKey(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17208,7 +21696,7 @@ func (ec *executionContext) fieldContext_MessageThread_threadKey(_ context.Conte
 	return graphql.NewScalarFieldContext("MessageThread", field, true, true, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _MessageThread_created_at(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_created_at(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -17231,7 +21719,7 @@ func (ec *executionContext) fieldContext_MessageThread_created_at(_ context.Cont
 	return graphql.NewScalarFieldContext("MessageThread", field, true, true, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _MessageThread_updated_at(ctx context.Context, field graphql.CollectedField, obj *db3.BunMessageThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _MessageThread_updated_at(ctx context.Context, field graphql.CollectedField, obj *db4.BunMessageThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -18597,6 +23085,622 @@ func (ec *executionContext) fieldContext_Mutation_removeBranchAssignment(ctx con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_removeBranchAssignment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_upsertHRStaffProfile(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_upsertHRStaffProfile(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpsertHRStaffProfile(ctx, fc.Args["branchId"].(string), fc.Args["input"].(model.HRStaffProfileInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRStaffProfile) graphql.Marshaler {
+			return ec.marshalNHRStaffProfile2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfile(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_upsertHRStaffProfile(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRStaffProfile(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_upsertHRStaffProfile_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setHRStaffStatus(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setHRStaffStatus(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetHRStaffStatus(ctx, fc.Args["branchId"].(string), fc.Args["userId"].(string), fc.Args["status"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRStaffProfile) graphql.Marshaler {
+			return ec.marshalNHRStaffProfile2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfile(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setHRStaffStatus(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRStaffProfile(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setHRStaffStatus_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_upsertHRShift(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_upsertHRShift(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpsertHRShift(ctx, fc.Args["branchId"].(string), fc.Args["shiftId"].(string), fc.Args["input"].(model.HRShiftInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRShift) graphql.Marshaler {
+			return ec.marshalNHRShift2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShift(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_upsertHRShift(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRShift(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_upsertHRShift_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setHRShiftActive(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setHRShiftActive(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetHRShiftActive(ctx, fc.Args["branchId"].(string), fc.Args["shiftId"].(string), fc.Args["isActive"].(bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRShift) graphql.Marshaler {
+			return ec.marshalNHRShift2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShift(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setHRShiftActive(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRShift(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setHRShiftActive_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_assignHRShift(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_assignHRShift(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AssignHRShift(ctx, fc.Args["branchId"].(string), fc.Args["userId"].(string), fc.Args["shiftId"].(string), fc.Args["from"].(string), fc.Args["to"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRShiftAssignment) graphql.Marshaler {
+			return ec.marshalNHRShiftAssignment2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShiftAssignment(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_assignHRShift(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRShiftAssignment(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_assignHRShift_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_unassignHRShift(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_unassignHRShift(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UnassignHRShift(ctx, fc.Args["branchId"].(string), fc.Args["assignmentId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_unassignHRShift(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_unassignHRShift_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_recordHRAttendance(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_recordHRAttendance(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RecordHRAttendance(ctx, fc.Args["branchId"].(string), fc.Args["userId"].(string), fc.Args["date"].(string), fc.Args["clockIn"].(*string), fc.Args["clockOut"].(*string), fc.Args["note"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRAttendanceRecord) graphql.Marshaler {
+			return ec.marshalNHRAttendanceRecord2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceRecord(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_recordHRAttendance(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRAttendanceRecord(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_recordHRAttendance_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_requestHRException(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_requestHRException(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RequestHRException(ctx, fc.Args["branchId"].(string), fc.Args["userId"].(string), fc.Args["date"].(string), fc.Args["kind"].(string), fc.Args["reason"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRAttendanceException) graphql.Marshaler {
+			return ec.marshalNHRAttendanceException2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceException(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_requestHRException(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRAttendanceException(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_requestHRException_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_decideHRException(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_decideHRException(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DecideHRException(ctx, fc.Args["branchId"].(string), fc.Args["exceptionId"].(string), fc.Args["status"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRAttendanceException) graphql.Marshaler {
+			return ec.marshalNHRAttendanceException2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceException(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_decideHRException(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRAttendanceException(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_decideHRException_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_upsertHRSalaryStructure(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_upsertHRSalaryStructure(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpsertHRSalaryStructure(ctx, fc.Args["branchId"].(string), fc.Args["input"].(model.HRPayStructureInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRSalaryStructure) graphql.Marshaler {
+			return ec.marshalNHRSalaryStructure2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRSalaryStructure(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_upsertHRSalaryStructure(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRSalaryStructure(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_upsertHRSalaryStructure_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_createHRPayrollRun(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createHRPayrollRun(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateHRPayrollRun(ctx, fc.Args["branchId"].(string), fc.Args["from"].(string), fc.Args["to"].(string), fc.Args["userIds"].([]string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRPayrollRun) graphql.Marshaler {
+			return ec.marshalNHRPayrollRun2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayrollRun(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createHRPayrollRun(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRPayrollRun(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createHRPayrollRun_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_recomputeHRPayrollRun(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_recomputeHRPayrollRun(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RecomputeHRPayrollRun(ctx, fc.Args["branchId"].(string), fc.Args["runId"].(string), fc.Args["userIds"].([]string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRPayrollRun) graphql.Marshaler {
+			return ec.marshalNHRPayrollRun2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayrollRun(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_recomputeHRPayrollRun(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRPayrollRun(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_recomputeHRPayrollRun_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_transitionHRPayrollRun(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_transitionHRPayrollRun(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().TransitionHRPayrollRun(ctx, fc.Args["branchId"].(string), fc.Args["runId"].(string), fc.Args["to"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRPayrollRun) graphql.Marshaler {
+			return ec.marshalNHRPayrollRun2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayrollRun(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_transitionHRPayrollRun(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRPayrollRun(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_transitionHRPayrollRun_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteHRPayrollRun(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteHRPayrollRun(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteHRPayrollRun(ctx, fc.Args["branchId"].(string), fc.Args["runId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteHRPayrollRun(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteHRPayrollRun_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -21036,7 +26140,7 @@ func (ec *executionContext) _Mutation_createThread(ctx context.Context, field gr
 			return ec.Resolvers.Mutation().CreateThread(ctx, fc.Args["input"].(model.ThreadInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunMessageThread) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v *db4.BunMessageThread) graphql.Marshaler {
 			return ec.marshalNMessageThread2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx, selections, v)
 		},
 		true,
@@ -21080,7 +26184,7 @@ func (ec *executionContext) _Mutation_updateThread(ctx context.Context, field gr
 			return ec.Resolvers.Mutation().UpdateThread(ctx, fc.Args["id"].(string), fc.Args["input"].(model.ThreadUpdateInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunMessageThread) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v *db4.BunMessageThread) graphql.Marshaler {
 			return ec.marshalNMessageThread2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx, selections, v)
 		},
 		true,
@@ -21168,7 +26272,7 @@ func (ec *executionContext) _Mutation_sendMessage(ctx context.Context, field gra
 			return ec.Resolvers.Mutation().SendMessage(ctx, fc.Args["input"].(model.MessageInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunMessage) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v *db4.BunMessage) graphql.Marshaler {
 			return ec.marshalNMessage2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessage(ctx, selections, v)
 		},
 		true,
@@ -21256,7 +26360,7 @@ func (ec *executionContext) _Mutation_addParticipant(ctx context.Context, field 
 			return ec.Resolvers.Mutation().AddParticipant(ctx, fc.Args["input"].(model.ParticipantInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunMessageParticipant) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v *db4.BunMessageParticipant) graphql.Marshaler {
 			return ec.marshalNMessageParticipant2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipant(ctx, selections, v)
 		},
 		true,
@@ -22190,7 +27294,7 @@ func (ec *executionContext) fieldContext_Mutation_setNotificationSubscriptions(c
 	return fc, nil
 }
 
-func (ec *executionContext) _Notification_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_id(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22213,7 +27317,7 @@ func (ec *executionContext) fieldContext_Notification_id(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_recipient_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_recipient_id(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22236,7 +27340,7 @@ func (ec *executionContext) fieldContext_Notification_recipient_id(_ context.Con
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_type(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_type(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22259,7 +27363,7 @@ func (ec *executionContext) fieldContext_Notification_type(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_module(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_module(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22282,7 +27386,7 @@ func (ec *executionContext) fieldContext_Notification_module(_ context.Context, 
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_action(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_action(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22305,7 +27409,7 @@ func (ec *executionContext) fieldContext_Notification_action(_ context.Context, 
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_title(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_title(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22328,7 +27432,7 @@ func (ec *executionContext) fieldContext_Notification_title(_ context.Context, f
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_body(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_body(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22351,7 +27455,7 @@ func (ec *executionContext) fieldContext_Notification_body(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_entity_type(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_entity_type(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22374,7 +27478,7 @@ func (ec *executionContext) fieldContext_Notification_entity_type(_ context.Cont
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_entity_id(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_entity_id(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22397,7 +27501,7 @@ func (ec *executionContext) fieldContext_Notification_entity_id(_ context.Contex
 	return graphql.NewScalarFieldContext("Notification", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_read_at(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_read_at(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -22420,7 +27524,7 @@ func (ec *executionContext) fieldContext_Notification_read_at(_ context.Context,
 	return graphql.NewScalarFieldContext("Notification", field, true, true, errors.New("field of type DateTime does not have child fields"))
 }
 
-func (ec *executionContext) _Notification_created_at(ctx context.Context, field graphql.CollectedField, obj *db4.BunNotification) (ret graphql.Marshaler) {
+func (ec *executionContext) _Notification_created_at(ctx context.Context, field graphql.CollectedField, obj *db5.BunNotification) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -25825,6 +30929,38 @@ func (ec *executionContext) fieldContext_Query_myAssignments(_ context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_myBranchApps(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_myBranchApps(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().MyBranchApps(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db2.BunBranchApp) graphql.Marshaler {
+			return ec.marshalNBranchAppLink2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunBranchAppᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_myBranchApps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchAppLink(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_assignmentsByUser(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -27242,7 +32378,7 @@ func (ec *executionContext) _Query_thread(ctx context.Context, field graphql.Col
 			return ec.Resolvers.Query().Thread(ctx, fc.Args["id"].(string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunMessageThread) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v *db4.BunMessageThread) graphql.Marshaler {
 			return ec.marshalOMessageThread2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx, selections, v)
 		},
 		true,
@@ -27286,7 +32422,7 @@ func (ec *executionContext) _Query_threadsByParticipant(ctx context.Context, fie
 			return ec.Resolvers.Query().ThreadsByParticipant(ctx, fc.Args["participant_id"].(*string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunMessageThread) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v []*db4.BunMessageThread) graphql.Marshaler {
 			return ec.marshalNMessageThread2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThreadᚄ(ctx, selections, v)
 		},
 		true,
@@ -27330,7 +32466,7 @@ func (ec *executionContext) _Query_messages(ctx context.Context, field graphql.C
 			return ec.Resolvers.Query().Messages(ctx, fc.Args["thread_id"].(string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunMessage) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v []*db4.BunMessage) graphql.Marshaler {
 			return ec.marshalNMessage2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageᚄ(ctx, selections, v)
 		},
 		true,
@@ -27374,7 +32510,7 @@ func (ec *executionContext) _Query_participants(ctx context.Context, field graph
 			return ec.Resolvers.Query().Participants(ctx, fc.Args["thread_id"].(string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunMessageParticipant) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v []*db4.BunMessageParticipant) graphql.Marshaler {
 			return ec.marshalNMessageParticipant2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipantᚄ(ctx, selections, v)
 		},
 		true,
@@ -28065,7 +33201,7 @@ func (ec *executionContext) _Query_notifications(ctx context.Context, field grap
 			return ec.Resolvers.Query().Notifications(ctx, fc.Args["unreadOnly"].(*bool), fc.Args["limit"].(*int))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*db4.BunNotification) graphql.Marshaler {
+		func(ctx context.Context, selections ast.SelectionSet, v []*db5.BunNotification) graphql.Marshaler {
 			return ec.marshalNNotification2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋnotificationᚋdbᚐBunNotificationᚄ(ctx, selections, v)
 		},
 		true,
@@ -28211,6 +33347,534 @@ func (ec *executionContext) fieldContext_Query_dashboardSummary(_ context.Contex
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DashboardSummary(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrStaffProfiles(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrStaffProfiles(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrStaffProfiles(ctx, fc.Args["branchId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunHRStaffProfile) graphql.Marshaler {
+			return ec.marshalNHRStaffProfile2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfileᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrStaffProfiles(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRStaffProfile(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrStaffProfiles_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrStaffProfile(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrStaffProfile(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrStaffProfile(ctx, fc.Args["branchId"].(string), fc.Args["userId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *db3.BunHRStaffProfile) graphql.Marshaler {
+			return ec.marshalOHRStaffProfile2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfile(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrStaffProfile(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRStaffProfile(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrStaffProfile_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrIsEnrolled(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrIsEnrolled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrIsEnrolled(ctx, fc.Args["branchId"].(string), fc.Args["userId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrIsEnrolled(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrIsEnrolled_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrShifts(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrShifts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrShifts(ctx, fc.Args["branchId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunHRShift) graphql.Marshaler {
+			return ec.marshalNHRShift2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShiftᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrShifts(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRShift(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrShifts_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrShiftAssignments(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrShiftAssignments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrShiftAssignments(ctx, fc.Args["branchId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunHRShiftAssignment) graphql.Marshaler {
+			return ec.marshalNHRShiftAssignment2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShiftAssignmentᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrShiftAssignments(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRShiftAssignment(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrShiftAssignments_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrAttendanceDay(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrAttendanceDay(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrAttendanceDay(ctx, fc.Args["branchId"].(string), fc.Args["userId"].(string), fc.Args["date"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *service.AttendanceSummary) graphql.Marshaler {
+			return ec.marshalNHRAttendanceSummary2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐAttendanceSummary(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrAttendanceDay(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRAttendanceSummary(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrAttendanceDay_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrAttendanceRange(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrAttendanceRange(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrAttendanceRange(ctx, fc.Args["branchId"].(string), fc.Args["userIds"].([]string), fc.Args["from"].(string), fc.Args["to"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*service.AttendanceSummary) graphql.Marshaler {
+			return ec.marshalNHRAttendanceSummary2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐAttendanceSummaryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrAttendanceRange(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRAttendanceSummary(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrAttendanceRange_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrExceptions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrExceptions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrExceptions(ctx, fc.Args["branchId"].(string), fc.Args["status"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunHRAttendanceException) graphql.Marshaler {
+			return ec.marshalNHRAttendanceException2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceExceptionᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrExceptions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRAttendanceException(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrExceptions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrSalaryStructures(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrSalaryStructures(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrSalaryStructures(ctx, fc.Args["branchId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunHRSalaryStructure) graphql.Marshaler {
+			return ec.marshalNHRSalaryStructure2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRSalaryStructureᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrSalaryStructures(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRSalaryStructure(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrSalaryStructures_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrPayrollRuns(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrPayrollRuns(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrPayrollRuns(ctx, fc.Args["branchId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunHRPayrollRun) graphql.Marshaler {
+			return ec.marshalNHRPayrollRun2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayrollRunᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrPayrollRuns(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRPayrollRun(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrPayrollRuns_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrPayslips(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrPayslips(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrPayslips(ctx, fc.Args["runId"].(string), fc.Args["userId"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*db3.BunHRPayslip) graphql.Marshaler {
+			return ec.marshalNHRPayslip2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayslipᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrPayslips(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRPayslip(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrPayslips_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_hrPayrollPreview(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_hrPayrollPreview(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().HrPayrollPreview(ctx, fc.Args["branchId"].(string), fc.Args["userIds"].([]string), fc.Args["from"].(string), fc.Args["to"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*service.ComputedPay) graphql.Marshaler {
+			return ec.marshalNHRComputedPay2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐComputedPayᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_hrPayrollPreview(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HRComputedPay(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_hrPayrollPreview_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -33471,6 +39135,259 @@ func (ec *executionContext) unmarshalInputGuardianUpdateInput(ctx context.Contex
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputHRPayComponentInput(ctx context.Context, obj any) (model.HRPayComponentInput, error) {
+	var it model.HRPayComponentInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "amount"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "amount":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("amount"))
+			data, err := ec.unmarshalNFloat2float64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Amount = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputHRPayStructureInput(ctx context.Context, obj any) (model.HRPayStructureInput, error) {
+	var it model.HRPayStructureInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"userId", "baseRate", "rateType", "allowances", "deductions", "taxRate", "from", "to"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "userId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UserID = data
+		case "baseRate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("baseRate"))
+			data, err := ec.unmarshalNFloat2float64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.BaseRate = data
+		case "rateType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("rateType"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RateType = data
+		case "allowances":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("allowances"))
+			data, err := ec.unmarshalNHRPayComponentInput2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRPayComponentInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Allowances = data
+		case "deductions":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("deductions"))
+			data, err := ec.unmarshalNHRPayComponentInput2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRPayComponentInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Deductions = data
+		case "taxRate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("taxRate"))
+			data, err := ec.unmarshalNFloat2float64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TaxRate = data
+		case "from":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("from"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.From = data
+		case "to":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("to"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.To = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputHRShiftInput(ctx context.Context, obj any) (model.HRShiftInput, error) {
+	var it model.HRShiftInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "startTime", "endTime", "graceMinutes", "restDays", "isActive"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "startTime":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("startTime"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.StartTime = data
+		case "endTime":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("endTime"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EndTime = data
+		case "graceMinutes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("graceMinutes"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GraceMinutes = data
+		case "restDays":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("restDays"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RestDays = data
+		case "isActive":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isActive"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsActive = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputHRStaffProfileInput(ctx context.Context, obj any) (model.HRStaffProfileInput, error) {
+	var it model.HRStaffProfileInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"userId", "employeeNo", "jobTitle", "employmentType", "hireDate", "terminationDate", "status"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "userId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UserID = data
+		case "employeeNo":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("employeeNo"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EmployeeNo = data
+		case "jobTitle":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("jobTitle"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.JobTitle = data
+		case "employmentType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("employmentType"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EmploymentType = data
+		case "hireDate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("hireDate"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.HireDate = data
+		case "terminationDate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("terminationDate"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TerminationDate = data
+		case "status":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("status"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Status = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputMessageInput(ctx context.Context, obj any) (model.MessageInput, error) {
 	var it model.MessageInput
 	if obj == nil {
@@ -36820,6 +42737,59 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 	return out
 }
 
+var branchAppLinkImplementors = []string{"BranchAppLink"}
+
+func (ec *executionContext) _BranchAppLink(ctx context.Context, sel ast.SelectionSet, obj *db2.BunBranchApp) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, branchAppLinkImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BranchAppLink")
+		case "branchId":
+			out.Values[i] = ec._BranchAppLink_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "appId":
+			out.Values[i] = ec._BranchAppLink_appId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isPrimary":
+			out.Values[i] = ec._BranchAppLink_isPrimary(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isActive":
+			out.Values[i] = ec._BranchAppLink_isActive(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var branchHoursImplementors = []string{"BranchHours"}
 
 func (ec *executionContext) _BranchHours(ctx context.Context, sel ast.SelectionSet, obj *db.BunBranchHours) graphql.Marshaler {
@@ -38143,9 +44113,931 @@ func (ec *executionContext) _Guardian(ctx context.Context, sel ast.SelectionSet,
 	return out
 }
 
+var hRAttendanceExceptionImplementors = []string{"HRAttendanceException"}
+
+func (ec *executionContext) _HRAttendanceException(ctx context.Context, sel ast.SelectionSet, obj *db3.BunHRAttendanceException) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRAttendanceExceptionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRAttendanceException")
+		case "id":
+			out.Values[i] = ec._HRAttendanceException_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branchId":
+			out.Values[i] = ec._HRAttendanceException_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userId":
+			out.Values[i] = ec._HRAttendanceException_userId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "workDate":
+			out.Values[i] = ec._HRAttendanceException_workDate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._HRAttendanceException_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._HRAttendanceException_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._HRAttendanceException_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "decidedBy":
+			out.Values[i] = ec._HRAttendanceException_decidedBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRAttendanceRecordImplementors = []string{"HRAttendanceRecord"}
+
+func (ec *executionContext) _HRAttendanceRecord(ctx context.Context, sel ast.SelectionSet, obj *db3.BunHRAttendanceRecord) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRAttendanceRecordImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRAttendanceRecord")
+		case "id":
+			out.Values[i] = ec._HRAttendanceRecord_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "branchId":
+			out.Values[i] = ec._HRAttendanceRecord_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "userId":
+			out.Values[i] = ec._HRAttendanceRecord_userId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "workDate":
+			out.Values[i] = ec._HRAttendanceRecord_workDate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "shiftId":
+			out.Values[i] = ec._HRAttendanceRecord_shiftId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "clockIn":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._HRAttendanceRecord_clockIn(ctx, field, obj)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "clockOut":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._HRAttendanceRecord_clockOut(ctx, field, obj)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "source":
+			out.Values[i] = ec._HRAttendanceRecord_source(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "note":
+			out.Values[i] = ec._HRAttendanceRecord_note(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRAttendanceSummaryImplementors = []string{"HRAttendanceSummary"}
+
+func (ec *executionContext) _HRAttendanceSummary(ctx context.Context, sel ast.SelectionSet, obj *service.AttendanceSummary) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRAttendanceSummaryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRAttendanceSummary")
+		case "userId":
+			out.Values[i] = ec._HRAttendanceSummary_userId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "date":
+			out.Values[i] = ec._HRAttendanceSummary_date(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shiftId":
+			out.Values[i] = ec._HRAttendanceSummary_shiftId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "shiftName":
+			out.Values[i] = ec._HRAttendanceSummary_shiftName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "clockIn":
+			out.Values[i] = ec._HRAttendanceSummary_clockIn(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "clockOut":
+			out.Values[i] = ec._HRAttendanceSummary_clockOut(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "lateMinutes":
+			out.Values[i] = ec._HRAttendanceSummary_lateMinutes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "undertimeMinutes":
+			out.Values[i] = ec._HRAttendanceSummary_undertimeMinutes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "overtimeMinutes":
+			out.Values[i] = ec._HRAttendanceSummary_overtimeMinutes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._HRAttendanceSummary_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hasPendingCorrection":
+			out.Values[i] = ec._HRAttendanceSummary_hasPendingCorrection(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRComputedPayImplementors = []string{"HRComputedPay"}
+
+func (ec *executionContext) _HRComputedPay(ctx context.Context, sel ast.SelectionSet, obj *service.ComputedPay) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRComputedPayImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRComputedPay")
+		case "userId":
+			out.Values[i] = ec._HRComputedPay_userId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gross":
+			out.Values[i] = ec._HRComputedPay_gross(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deductionsTotal":
+			out.Values[i] = ec._HRComputedPay_deductionsTotal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tax":
+			out.Values[i] = ec._HRComputedPay_tax(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "net":
+			out.Values[i] = ec._HRComputedPay_net(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "regularHours":
+			out.Values[i] = ec._HRComputedPay_regularHours(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "overtimeHours":
+			out.Values[i] = ec._HRComputedPay_overtimeHours(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "daysCredited":
+			out.Values[i] = ec._HRComputedPay_daysCredited(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lines":
+			out.Values[i] = ec._HRComputedPay_lines(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRPayLineImplementors = []string{"HRPayLine"}
+
+func (ec *executionContext) _HRPayLine(ctx context.Context, sel ast.SelectionSet, obj *service.PayLine) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRPayLineImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRPayLine")
+		case "label":
+			out.Values[i] = ec._HRPayLine_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "amount":
+			out.Values[i] = ec._HRPayLine_amount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRPayrollRunImplementors = []string{"HRPayrollRun"}
+
+func (ec *executionContext) _HRPayrollRun(ctx context.Context, sel ast.SelectionSet, obj *db3.BunHRPayrollRun) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRPayrollRunImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRPayrollRun")
+		case "id":
+			out.Values[i] = ec._HRPayrollRun_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branchId":
+			out.Values[i] = ec._HRPayrollRun_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "periodStart":
+			out.Values[i] = ec._HRPayrollRun_periodStart(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "periodEnd":
+			out.Values[i] = ec._HRPayrollRun_periodEnd(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._HRPayrollRun_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "computedBy":
+			out.Values[i] = ec._HRPayrollRun_computedBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "approvedBy":
+			out.Values[i] = ec._HRPayrollRun_approvedBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRPayslipImplementors = []string{"HRPayslip"}
+
+func (ec *executionContext) _HRPayslip(ctx context.Context, sel ast.SelectionSet, obj *db3.BunHRPayslip) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRPayslipImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRPayslip")
+		case "id":
+			out.Values[i] = ec._HRPayslip_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "runId":
+			out.Values[i] = ec._HRPayslip_runId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "userId":
+			out.Values[i] = ec._HRPayslip_userId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "gross":
+			out.Values[i] = ec._HRPayslip_gross(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "deductionsTotal":
+			out.Values[i] = ec._HRPayslip_deductionsTotal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "tax":
+			out.Values[i] = ec._HRPayslip_tax(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "net":
+			out.Values[i] = ec._HRPayslip_net(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "regularHours":
+			out.Values[i] = ec._HRPayslip_regularHours(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "overtimeHours":
+			out.Values[i] = ec._HRPayslip_overtimeHours(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "daysCredited":
+			out.Values[i] = ec._HRPayslip_daysCredited(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "lineItems":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._HRPayslip_lineItems(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRSalaryStructureImplementors = []string{"HRSalaryStructure"}
+
+func (ec *executionContext) _HRSalaryStructure(ctx context.Context, sel ast.SelectionSet, obj *db3.BunHRSalaryStructure) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRSalaryStructureImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRSalaryStructure")
+		case "id":
+			out.Values[i] = ec._HRSalaryStructure_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branchId":
+			out.Values[i] = ec._HRSalaryStructure_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userId":
+			out.Values[i] = ec._HRSalaryStructure_userId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "baseRate":
+			out.Values[i] = ec._HRSalaryStructure_baseRate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rateType":
+			out.Values[i] = ec._HRSalaryStructure_rateType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "allowances":
+			out.Values[i] = ec._HRSalaryStructure_allowances(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deductions":
+			out.Values[i] = ec._HRSalaryStructure_deductions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "taxRate":
+			out.Values[i] = ec._HRSalaryStructure_taxRate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "effectiveFrom":
+			out.Values[i] = ec._HRSalaryStructure_effectiveFrom(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "effectiveTo":
+			out.Values[i] = ec._HRSalaryStructure_effectiveTo(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "isActive":
+			out.Values[i] = ec._HRSalaryStructure_isActive(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRShiftImplementors = []string{"HRShift"}
+
+func (ec *executionContext) _HRShift(ctx context.Context, sel ast.SelectionSet, obj *db3.BunHRShift) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRShiftImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRShift")
+		case "id":
+			out.Values[i] = ec._HRShift_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branchId":
+			out.Values[i] = ec._HRShift_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._HRShift_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startTime":
+			out.Values[i] = ec._HRShift_startTime(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "endTime":
+			out.Values[i] = ec._HRShift_endTime(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "graceMinutes":
+			out.Values[i] = ec._HRShift_graceMinutes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "restDays":
+			out.Values[i] = ec._HRShift_restDays(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isActive":
+			out.Values[i] = ec._HRShift_isActive(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRShiftAssignmentImplementors = []string{"HRShiftAssignment"}
+
+func (ec *executionContext) _HRShiftAssignment(ctx context.Context, sel ast.SelectionSet, obj *db3.BunHRShiftAssignment) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRShiftAssignmentImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRShiftAssignment")
+		case "id":
+			out.Values[i] = ec._HRShiftAssignment_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branchId":
+			out.Values[i] = ec._HRShiftAssignment_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userId":
+			out.Values[i] = ec._HRShiftAssignment_userId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "shiftId":
+			out.Values[i] = ec._HRShiftAssignment_shiftId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "effectiveFrom":
+			out.Values[i] = ec._HRShiftAssignment_effectiveFrom(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "effectiveTo":
+			out.Values[i] = ec._HRShiftAssignment_effectiveTo(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var hRStaffProfileImplementors = []string{"HRStaffProfile"}
+
+func (ec *executionContext) _HRStaffProfile(ctx context.Context, sel ast.SelectionSet, obj *db3.BunHRStaffProfile) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, hRStaffProfileImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HRStaffProfile")
+		case "id":
+			out.Values[i] = ec._HRStaffProfile_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tenantId":
+			out.Values[i] = ec._HRStaffProfile_tenantId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branchId":
+			out.Values[i] = ec._HRStaffProfile_branchId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userId":
+			out.Values[i] = ec._HRStaffProfile_userId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "employeeNo":
+			out.Values[i] = ec._HRStaffProfile_employeeNo(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "jobTitle":
+			out.Values[i] = ec._HRStaffProfile_jobTitle(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "employmentType":
+			out.Values[i] = ec._HRStaffProfile_employmentType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hireDate":
+			out.Values[i] = ec._HRStaffProfile_hireDate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "terminationDate":
+			out.Values[i] = ec._HRStaffProfile_terminationDate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._HRStaffProfile_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var messageImplementors = []string{"Message"}
 
-func (ec *executionContext) _Message(ctx context.Context, sel ast.SelectionSet, obj *db3.BunMessage) graphql.Marshaler {
+func (ec *executionContext) _Message(ctx context.Context, sel ast.SelectionSet, obj *db4.BunMessage) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, messageImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -38284,7 +45176,7 @@ func (ec *executionContext) _Message(ctx context.Context, sel ast.SelectionSet, 
 
 var messageParticipantImplementors = []string{"MessageParticipant"}
 
-func (ec *executionContext) _MessageParticipant(ctx context.Context, sel ast.SelectionSet, obj *db3.BunMessageParticipant) graphql.Marshaler {
+func (ec *executionContext) _MessageParticipant(ctx context.Context, sel ast.SelectionSet, obj *db4.BunMessageParticipant) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, messageParticipantImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -38380,7 +45272,7 @@ func (ec *executionContext) _MessageParticipant(ctx context.Context, sel ast.Sel
 
 var messageThreadImplementors = []string{"MessageThread"}
 
-func (ec *executionContext) _MessageThread(ctx context.Context, sel ast.SelectionSet, obj *db3.BunMessageThread) graphql.Marshaler {
+func (ec *executionContext) _MessageThread(ctx context.Context, sel ast.SelectionSet, obj *db4.BunMessageThread) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, messageThreadImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -38899,6 +45791,104 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "removeBranchAssignment":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_removeBranchAssignment(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "upsertHRStaffProfile":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_upsertHRStaffProfile(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setHRStaffStatus":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setHRStaffStatus(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "upsertHRShift":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_upsertHRShift(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setHRShiftActive":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setHRShiftActive(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "assignHRShift":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_assignHRShift(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unassignHRShift":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_unassignHRShift(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "recordHRAttendance":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_recordHRAttendance(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "requestHRException":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_requestHRException(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "decideHRException":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_decideHRException(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "upsertHRSalaryStructure":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_upsertHRSalaryStructure(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createHRPayrollRun":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createHRPayrollRun(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "recomputeHRPayrollRun":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_recomputeHRPayrollRun(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "transitionHRPayrollRun":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_transitionHRPayrollRun(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteHRPayrollRun":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteHRPayrollRun(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -39500,7 +46490,7 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 
 var notificationImplementors = []string{"Notification"}
 
-func (ec *executionContext) _Notification(ctx context.Context, sel ast.SelectionSet, obj *db4.BunNotification) graphql.Marshaler {
+func (ec *executionContext) _Notification(ctx context.Context, sel ast.SelectionSet, obj *db5.BunNotification) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, notificationImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -41805,6 +48795,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "myBranchApps":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_myBranchApps(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "assignmentsByUser":
 			field := field
 
@@ -43069,6 +50081,270 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_dashboardSummary(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrStaffProfiles":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrStaffProfiles(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrStaffProfile":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrStaffProfile(ctx, field)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrIsEnrolled":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrIsEnrolled(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrShifts":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrShifts(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrShiftAssignments":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrShiftAssignments(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrAttendanceDay":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrAttendanceDay(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrAttendanceRange":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrAttendanceRange(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrExceptions":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrExceptions(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrSalaryStructures":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrSalaryStructures(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrPayrollRuns":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrPayrollRuns(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrPayslips":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrPayslips(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "hrPayrollPreview":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_hrPayrollPreview(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -45404,6 +52680,32 @@ func (ec *executionContext) marshalNBranch2ᚖgithubᚗcomᚋclinicmanagerᚋser
 	return ec._Branch(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNBranchAppLink2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunBranchAppᚄ(ctx context.Context, sel ast.SelectionSet, v []*db2.BunBranchApp) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBranchAppLink2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunBranchApp(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBranchAppLink2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋtenantᚋdbᚐBunBranchApp(ctx context.Context, sel ast.SelectionSet, v *db2.BunBranchApp) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BranchAppLink(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNBranchHours2githubᚗcomᚋclinicmanagerᚋservicesᚋbookingᚋdbᚐBunBranchHours(ctx context.Context, sel ast.SelectionSet, v db.BunBranchHours) graphql.Marshaler {
 	return ec._BranchHours(ctx, sel, &v)
 }
@@ -45668,6 +52970,22 @@ func (ec *executionContext) marshalNDateTime2string(ctx context.Context, sel ast
 	return res
 }
 
+func (ec *executionContext) unmarshalNFloat2float64(ctx context.Context, v any) (float64, error) {
+	res, err := graphql.UnmarshalFloatContext(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNFloat2float64(ctx context.Context, sel ast.SelectionSet, v float64) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalFloatContext(v)
+	if res == graphql.Null {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+	}
+	return graphql.WrapContextMarshaler(ctx, res)
+}
+
 func (ec *executionContext) marshalNFormSubmission2githubᚗcomᚋclinicmanagerᚋservicesᚋtemplateᚋmodelᚐFormSubmission(ctx context.Context, sel ast.SelectionSet, v model1.FormSubmission) graphql.Marshaler {
 	return ec._FormSubmission(ctx, sel, &v)
 }
@@ -45811,6 +53129,362 @@ func (ec *executionContext) unmarshalNGuardianUpdateInput2githubᚗcomᚋclinicm
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNHRAttendanceException2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceException(ctx context.Context, sel ast.SelectionSet, v db3.BunHRAttendanceException) graphql.Marshaler {
+	return ec._HRAttendanceException(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRAttendanceException2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceExceptionᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunHRAttendanceException) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRAttendanceException2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceException(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRAttendanceException2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceException(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRAttendanceException) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRAttendanceException(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHRAttendanceRecord2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceRecord(ctx context.Context, sel ast.SelectionSet, v db3.BunHRAttendanceRecord) graphql.Marshaler {
+	return ec._HRAttendanceRecord(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRAttendanceRecord2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRAttendanceRecord(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRAttendanceRecord) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRAttendanceRecord(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHRAttendanceSummary2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐAttendanceSummary(ctx context.Context, sel ast.SelectionSet, v service.AttendanceSummary) graphql.Marshaler {
+	return ec._HRAttendanceSummary(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRAttendanceSummary2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐAttendanceSummaryᚄ(ctx context.Context, sel ast.SelectionSet, v []*service.AttendanceSummary) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRAttendanceSummary2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐAttendanceSummary(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRAttendanceSummary2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐAttendanceSummary(ctx context.Context, sel ast.SelectionSet, v *service.AttendanceSummary) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRAttendanceSummary(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHRComputedPay2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐComputedPayᚄ(ctx context.Context, sel ast.SelectionSet, v []*service.ComputedPay) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRComputedPay2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐComputedPay(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRComputedPay2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐComputedPay(ctx context.Context, sel ast.SelectionSet, v *service.ComputedPay) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRComputedPay(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNHRPayComponentInput2ᚕᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRPayComponentInputᚄ(ctx context.Context, v any) ([]*model.HRPayComponentInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.HRPayComponentInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNHRPayComponentInput2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRPayComponentInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNHRPayComponentInput2ᚖgithubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRPayComponentInput(ctx context.Context, v any) (*model.HRPayComponentInput, error) {
+	res, err := ec.unmarshalInputHRPayComponentInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNHRPayLine2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐPayLine(ctx context.Context, sel ast.SelectionSet, v service.PayLine) graphql.Marshaler {
+	return ec._HRPayLine(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRPayLine2ᚕgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐPayLineᚄ(ctx context.Context, sel ast.SelectionSet, v []service.PayLine) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRPayLine2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐPayLine(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRPayLine2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐPayLineᚄ(ctx context.Context, sel ast.SelectionSet, v []*service.PayLine) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRPayLine2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐPayLine(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRPayLine2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋserviceᚐPayLine(ctx context.Context, sel ast.SelectionSet, v *service.PayLine) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRPayLine(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNHRPayStructureInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRPayStructureInput(ctx context.Context, v any) (model.HRPayStructureInput, error) {
+	res, err := ec.unmarshalInputHRPayStructureInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNHRPayrollRun2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayrollRun(ctx context.Context, sel ast.SelectionSet, v db3.BunHRPayrollRun) graphql.Marshaler {
+	return ec._HRPayrollRun(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRPayrollRun2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayrollRunᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunHRPayrollRun) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRPayrollRun2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayrollRun(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRPayrollRun2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayrollRun(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRPayrollRun) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRPayrollRun(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHRPayslip2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayslipᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunHRPayslip) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRPayslip2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayslip(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRPayslip2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRPayslip(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRPayslip) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRPayslip(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHRSalaryStructure2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRSalaryStructure(ctx context.Context, sel ast.SelectionSet, v db3.BunHRSalaryStructure) graphql.Marshaler {
+	return ec._HRSalaryStructure(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRSalaryStructure2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRSalaryStructureᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunHRSalaryStructure) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRSalaryStructure2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRSalaryStructure(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRSalaryStructure2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRSalaryStructure(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRSalaryStructure) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRSalaryStructure(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHRShift2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShift(ctx context.Context, sel ast.SelectionSet, v db3.BunHRShift) graphql.Marshaler {
+	return ec._HRShift(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRShift2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShiftᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunHRShift) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRShift2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShift(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRShift2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShift(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRShift) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRShift(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHRShiftAssignment2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShiftAssignment(ctx context.Context, sel ast.SelectionSet, v db3.BunHRShiftAssignment) graphql.Marshaler {
+	return ec._HRShiftAssignment(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRShiftAssignment2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShiftAssignmentᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunHRShiftAssignment) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRShiftAssignment2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShiftAssignment(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRShiftAssignment2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRShiftAssignment(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRShiftAssignment) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRShiftAssignment(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNHRShiftInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRShiftInput(ctx context.Context, v any) (model.HRShiftInput, error) {
+	res, err := ec.unmarshalInputHRShiftInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNHRStaffProfile2githubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfile(ctx context.Context, sel ast.SelectionSet, v db3.BunHRStaffProfile) graphql.Marshaler {
+	return ec._HRStaffProfile(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNHRStaffProfile2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfileᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunHRStaffProfile) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHRStaffProfile2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfile(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHRStaffProfile2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfile(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRStaffProfile) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._HRStaffProfile(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNHRStaffProfileInput2githubᚗcomᚋclinicmanagerᚋgraphᚋmodelᚐHRStaffProfileInput(ctx context.Context, v any) (model.HRStaffProfileInput, error) {
+	res, err := ec.unmarshalInputHRStaffProfileInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNID2string(ctx context.Context, v any) (string, error) {
 	res, err := graphql.UnmarshalID(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -45923,11 +53597,11 @@ func (ec *executionContext) marshalNInt2ᚕintᚄ(ctx context.Context, sel ast.S
 	return ret
 }
 
-func (ec *executionContext) marshalNMessage2githubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessage(ctx context.Context, sel ast.SelectionSet, v db3.BunMessage) graphql.Marshaler {
+func (ec *executionContext) marshalNMessage2githubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessage(ctx context.Context, sel ast.SelectionSet, v db4.BunMessage) graphql.Marshaler {
 	return ec._Message(ctx, sel, &v)
 }
 
-func (ec *executionContext) marshalNMessage2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunMessage) graphql.Marshaler {
+func (ec *executionContext) marshalNMessage2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageᚄ(ctx context.Context, sel ast.SelectionSet, v []*db4.BunMessage) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
@@ -45943,7 +53617,7 @@ func (ec *executionContext) marshalNMessage2ᚕᚖgithubᚗcomᚋclinicmanager�
 	return ret
 }
 
-func (ec *executionContext) marshalNMessage2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessage(ctx context.Context, sel ast.SelectionSet, v *db3.BunMessage) graphql.Marshaler {
+func (ec *executionContext) marshalNMessage2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessage(ctx context.Context, sel ast.SelectionSet, v *db4.BunMessage) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
@@ -45958,11 +53632,11 @@ func (ec *executionContext) unmarshalNMessageInput2githubᚗcomᚋclinicmanager�
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalNMessageParticipant2githubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipant(ctx context.Context, sel ast.SelectionSet, v db3.BunMessageParticipant) graphql.Marshaler {
+func (ec *executionContext) marshalNMessageParticipant2githubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipant(ctx context.Context, sel ast.SelectionSet, v db4.BunMessageParticipant) graphql.Marshaler {
 	return ec._MessageParticipant(ctx, sel, &v)
 }
 
-func (ec *executionContext) marshalNMessageParticipant2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipantᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunMessageParticipant) graphql.Marshaler {
+func (ec *executionContext) marshalNMessageParticipant2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipantᚄ(ctx context.Context, sel ast.SelectionSet, v []*db4.BunMessageParticipant) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
@@ -45978,7 +53652,7 @@ func (ec *executionContext) marshalNMessageParticipant2ᚕᚖgithubᚗcomᚋclin
 	return ret
 }
 
-func (ec *executionContext) marshalNMessageParticipant2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipant(ctx context.Context, sel ast.SelectionSet, v *db3.BunMessageParticipant) graphql.Marshaler {
+func (ec *executionContext) marshalNMessageParticipant2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageParticipant(ctx context.Context, sel ast.SelectionSet, v *db4.BunMessageParticipant) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
@@ -45988,11 +53662,11 @@ func (ec *executionContext) marshalNMessageParticipant2ᚖgithubᚗcomᚋclinicm
 	return ec._MessageParticipant(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNMessageThread2githubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx context.Context, sel ast.SelectionSet, v db3.BunMessageThread) graphql.Marshaler {
+func (ec *executionContext) marshalNMessageThread2githubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx context.Context, sel ast.SelectionSet, v db4.BunMessageThread) graphql.Marshaler {
 	return ec._MessageThread(ctx, sel, &v)
 }
 
-func (ec *executionContext) marshalNMessageThread2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThreadᚄ(ctx context.Context, sel ast.SelectionSet, v []*db3.BunMessageThread) graphql.Marshaler {
+func (ec *executionContext) marshalNMessageThread2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThreadᚄ(ctx context.Context, sel ast.SelectionSet, v []*db4.BunMessageThread) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
@@ -46008,7 +53682,7 @@ func (ec *executionContext) marshalNMessageThread2ᚕᚖgithubᚗcomᚋclinicman
 	return ret
 }
 
-func (ec *executionContext) marshalNMessageThread2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx context.Context, sel ast.SelectionSet, v *db3.BunMessageThread) graphql.Marshaler {
+func (ec *executionContext) marshalNMessageThread2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx context.Context, sel ast.SelectionSet, v *db4.BunMessageThread) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
@@ -46044,7 +53718,7 @@ func (ec *executionContext) marshalNModule2ᚖgithubᚗcomᚋclinicmanagerᚋser
 	return ec._Module(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNNotification2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋnotificationᚋdbᚐBunNotificationᚄ(ctx context.Context, sel ast.SelectionSet, v []*db4.BunNotification) graphql.Marshaler {
+func (ec *executionContext) marshalNNotification2ᚕᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋnotificationᚋdbᚐBunNotificationᚄ(ctx context.Context, sel ast.SelectionSet, v []*db5.BunNotification) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
@@ -46060,7 +53734,7 @@ func (ec *executionContext) marshalNNotification2ᚕᚖgithubᚗcomᚋclinicmana
 	return ret
 }
 
-func (ec *executionContext) marshalNNotification2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋnotificationᚋdbᚐBunNotification(ctx context.Context, sel ast.SelectionSet, v *db4.BunNotification) graphql.Marshaler {
+func (ec *executionContext) marshalNNotification2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋnotificationᚋdbᚐBunNotification(ctx context.Context, sel ast.SelectionSet, v *db5.BunNotification) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
@@ -47221,6 +54895,13 @@ func (ec *executionContext) marshalOGuardian2ᚖgithubᚗcomᚋclinicmanagerᚋs
 	return ec._Guardian(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalOHRStaffProfile2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋhrᚋdbᚐBunHRStaffProfile(ctx context.Context, sel ast.SelectionSet, v *db3.BunHRStaffProfile) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._HRStaffProfile(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalOID2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {
 	if v == nil {
 		return nil, nil
@@ -47292,7 +54973,7 @@ func (ec *executionContext) marshalOInt2ᚖint(ctx context.Context, sel ast.Sele
 	return res
 }
 
-func (ec *executionContext) marshalOMessageThread2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx context.Context, sel ast.SelectionSet, v *db3.BunMessageThread) graphql.Marshaler {
+func (ec *executionContext) marshalOMessageThread2ᚖgithubᚗcomᚋclinicmanagerᚋservicesᚋmessagingᚋdbᚐBunMessageThread(ctx context.Context, sel ast.SelectionSet, v *db4.BunMessageThread) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

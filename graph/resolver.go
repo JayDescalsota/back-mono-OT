@@ -2,6 +2,7 @@ package graph
 
 import (
 	bookingservice "github.com/clinicmanager/services/booking/service"
+	hrservice "github.com/clinicmanager/services/hr/service"
 	messagingservice "github.com/clinicmanager/services/messaging/service"
 	notificationservice "github.com/clinicmanager/services/notification/service"
 	patientservice "github.com/clinicmanager/services/patient/service"
@@ -25,6 +26,7 @@ type Resolver struct {
 	PaymentService      *paymentservice.PaymentService
 	TemplateService     *templateservice.TemplateService
 	NotificationService *notificationservice.NotificationService
+	HRService           *hrservice.HRService
 	resolverLogger      *resolverlog.Logger
 }
 
@@ -38,6 +40,7 @@ func NewResolver(
 	payment *paymentservice.PaymentService,
 	template *templateservice.TemplateService,
 	notification *notificationservice.NotificationService,
+	hr *hrservice.HRService,
 	ring *logbuf.Ring,
 ) *Resolver {
 	return &Resolver{
@@ -50,6 +53,7 @@ func NewResolver(
 		PaymentService:      payment,
 		TemplateService:     template,
 		NotificationService: notification,
+		HRService:           hr,
 		resolverLogger:      resolverlog.New(ring),
 	}
 }

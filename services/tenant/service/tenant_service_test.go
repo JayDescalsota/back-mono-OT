@@ -45,6 +45,7 @@ type fakeRepo struct {
 	createdTenant      *db.BunTenant
 	createdBranch      *db.BunBranch
 	branches           []*db.BunBranch
+	roles              []*db.BunTenantRole
 	createdPerms       []*db.BunTenantPermission
 	permsByRole        map[string][]*db.BunTenantPermission
 	permissionsByRoles map[string][]*db.BunTenantPermission
@@ -63,12 +64,21 @@ type fakeRepo struct {
 
 	appByID        map[string]*db.BunApp
 	appByName      *db.BunApp
+	appsByName     map[string]*db.BunApp
 	appRoles       []*db.BunAppRole
+	rolesByApp     map[string][]*db.BunAppRole
 	appPerms       []*db.BunAppPermission
+	permsByApp     map[string][]*db.BunAppPermission
 	appRolePerms   []*db.BunAppRolePermission
+	grantsByApp    map[string][]*db.BunAppRolePermission
 	apps           []*db.BunApp
 	allBranches    []*db.BunBranch
 	allAssignments []*model.TenantUserAssignment
+	// branchApps maps branchID -> set of enabled appIDs (active links).
+	branchApps     map[string]map[string]bool
+	enabledApps    []branchAppCall
+	disabledApps   [][2]string
+	branchAppLinks []*db.BunBranchApp
 }
 
 type upsertCall struct {
@@ -79,6 +89,12 @@ type upsertCall struct {
 type activateCall struct {
 	id       string
 	isActive bool
+}
+
+type branchAppCall struct {
+	branchID string
+	appID    string
+	primary  bool
 }
 
 func strptr(s string) *string { return &s }
@@ -192,10 +208,47 @@ func (f *fakeRepo) FindAppByID(ctx context.Context, id string) (*db.BunApp, erro
 	return nil, nil
 }
 func (f *fakeRepo) FindAppByName(ctx context.Context, name string) (*db.BunApp, error) {
+	if f.appsByName != nil {
+		return f.appsByName[name], nil
+	}
 	return f.appByName, nil
 }
 func (f *fakeRepo) ListApps(ctx context.Context) ([]*db.BunApp, error) {
 	return f.apps, nil
+}
+func (f *fakeRepo) ListBranchApps(ctx context.Context, branchID string) ([]*db.BunBranchApp, error) {
+	var out []*db.BunBranchApp
+	for appID, active := range f.branchApps[branchID] {
+		if active {
+			out = append(out, &db.BunBranchApp{BranchID: branchID, AppID: appID, IsActive: true})
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) BranchHasApp(ctx context.Context, branchID, appID string) (bool, error) {
+	return f.branchApps[branchID][appID], nil
+}
+func (f *fakeRepo) EnableBranchApp(ctx context.Context, branchID, appID string, primary bool) error {
+	if f.branchApps == nil {
+		f.branchApps = map[string]map[string]bool{}
+	}
+	if f.branchApps[branchID] == nil {
+		f.branchApps[branchID] = map[string]bool{}
+	}
+	f.branchApps[branchID][appID] = true
+	f.enabledApps = append(f.enabledApps, branchAppCall{branchID: branchID, appID: appID, primary: primary})
+	return nil
+}
+func (f *fakeRepo) DisableBranchApp(ctx context.Context, branchID, appID string) error {
+	if f.branchApps[branchID] != nil {
+		f.branchApps[branchID][appID] = false
+	}
+	f.disabledApps = append(f.disabledApps, [2]string{branchID, appID})
+	return nil
+}
+
+func (f *fakeRepo) ListBranchAppLinks(ctx context.Context, branchIDs []string) ([]*db.BunBranchApp, error) {
+	return f.branchAppLinks, nil
 }
 
 // testAppBlueprints returns a compact blueprint fixture: 2 roles, a handful
@@ -246,12 +299,21 @@ func testAppBlueprints() (roles []*db.BunAppRole, perms []*db.BunAppPermission, 
 }
 
 func (f *fakeRepo) ListAppRoles(ctx context.Context, appID string) ([]*db.BunAppRole, error) {
+	if r, ok := f.rolesByApp[appID]; ok {
+		return r, nil
+	}
 	return f.appRoles, nil
 }
 func (f *fakeRepo) ListAppPermissions(ctx context.Context, appID string) ([]*db.BunAppPermission, error) {
+	if p, ok := f.permsByApp[appID]; ok {
+		return p, nil
+	}
 	return f.appPerms, nil
 }
 func (f *fakeRepo) ListAppRolePermissions(ctx context.Context, appID string) ([]*db.BunAppRolePermission, error) {
+	if g, ok := f.grantsByApp[appID]; ok {
+		return g, nil
+	}
 	return f.appRolePerms, nil
 }
 func (f *fakeRepo) ListAllBranches(ctx context.Context) ([]*db.BunBranch, error) {
@@ -297,6 +359,9 @@ func (f *fakeRepo) ListTenantRoles(ctx context.Context, tenantID string) ([]*db.
 	return nil, nil
 }
 func (f *fakeRepo) ListRolesByBranch(ctx context.Context, branchID string) ([]*db.BunTenantRole, error) {
+	if f.roles != nil {
+		return f.roles, nil
+	}
 	return []*db.BunTenantRole{testRole()}, nil
 }
 func (f *fakeRepo) FindPermissionByID(ctx context.Context, id string) (*db.BunTenantPermission, error) {
@@ -486,6 +551,159 @@ func TestCreateTenantRoleStampsSystemFlag(t *testing.T) {
 	}
 	if !role.IsSystemRole {
 		t.Fatalf("system flag must be stamped when requested: %+v", role)
+	}
+}
+
+func TestRequireBranchApp(t *testing.T) {
+	newLinkedSvc := func() (*service.TenantService, *fakeRepo) {
+		f := &fakeRepo{branchApps: map[string]map[string]bool{"b1": {"app1": true}}}
+		svc, _, _ := newSvc(f)
+		return svc, f
+	}
+
+	t.Run("allows an enabled app", func(t *testing.T) {
+		svc, _ := newLinkedSvc()
+		if err := svc.RequireBranchApp(context.Background(), "b1", "app1"); err != nil {
+			t.Fatalf("linked app should pass: %v", err)
+		}
+	})
+
+	t.Run("rejects a missing link", func(t *testing.T) {
+		svc, _ := newLinkedSvc()
+		err := svc.RequireBranchApp(context.Background(), "b1", "other-app")
+		if err == nil || !strings.Contains(err.Error(), "not enabled") {
+			t.Fatalf("expected a not-enabled error, got %v", err)
+		}
+	})
+
+	t.Run("rejects an unknown branch", func(t *testing.T) {
+		svc, _ := newLinkedSvc()
+		if err := svc.RequireBranchApp(context.Background(), "nope", "app1"); err == nil {
+			t.Fatal("expected an error for a branch with no links")
+		}
+	})
+}
+
+func TestRequireHRApp(t *testing.T) {
+	const hrID = "hr-app-id"
+	const clinicID = "clinic-id"
+
+	hrCtx := func() context.Context {
+		return sharedctx.SetAppID(context.Background(), hrID)
+	}
+	clinicCtx := func() context.Context {
+		return sharedctx.SetAppID(context.Background(), clinicID)
+	}
+
+	t.Run("resolves the HR app by catalog name, never a hardcoded UUID", func(t *testing.T) {
+		f := &fakeRepo{
+			appByName:  &db.BunApp{ID: hrID, Name: "hr-web"},
+			branchApps: map[string]map[string]bool{"b1": {hrID: true}},
+		}
+		svc, _, _ := newSvc(f)
+		if err := svc.RequireHRApp(hrCtx(), "b1"); err != nil {
+			t.Fatalf("linked HR app should pass: %v", err)
+		}
+	})
+
+	t.Run("refuses when the HR app is not installed", func(t *testing.T) {
+		f := &fakeRepo{}
+		svc, _, _ := newSvc(f)
+		err := svc.RequireHRApp(hrCtx(), "b1")
+		if err == nil || !strings.Contains(err.Error(), "not installed") {
+			t.Fatalf("expected a not-installed error, got %v", err)
+		}
+	})
+
+	t.Run("refuses a branch without the HR link", func(t *testing.T) {
+		f := &fakeRepo{appByName: &db.BunApp{ID: hrID, Name: "hr-web"}}
+		svc, _, _ := newSvc(f)
+		err := svc.RequireHRApp(hrCtx(), "b1")
+		if err == nil || !strings.Contains(err.Error(), "not enabled") {
+			t.Fatalf("expected a not-enabled error, got %v", err)
+		}
+	})
+
+	t.Run("refuses clinic app context even on an HR-linked branch", func(t *testing.T) {
+		f := &fakeRepo{
+			appByName:  &db.BunApp{ID: hrID, Name: "hr-web"},
+			branchApps: map[string]map[string]bool{"b1": {hrID: true, clinicID: true}},
+		}
+		svc, _, _ := newSvc(f)
+		err := svc.RequireHRApp(clinicCtx(), "b1")
+		if err == nil || !strings.Contains(err.Error(), "HR app context required") {
+			t.Fatalf("expected an HR-context error, got %v", err)
+		}
+	})
+
+	t.Run("refuses requests with no app context at all", func(t *testing.T) {
+		f := &fakeRepo{
+			appByName:  &db.BunApp{ID: hrID, Name: "hr-web"},
+			branchApps: map[string]map[string]bool{"b1": {hrID: true}},
+		}
+		svc, _, _ := newSvc(f)
+		if err := svc.RequireHRApp(context.Background(), "b1"); err == nil {
+			t.Fatal("expected an error for missing app context")
+		}
+	})
+}
+
+func TestListMyBranchAppsScopesToCallerBranches(t *testing.T) {
+	f := &fakeRepo{
+		userAssignments: []*model.TenantUserAssignment{
+			{ID: "a1", UserID: "u1", Branch: &db.BunBranch{ID: "b1"}, IsActive: true},
+			{ID: "a2", UserID: "u1", Branch: &db.BunBranch{ID: "b2"}, IsActive: false},
+			{ID: "a3", UserID: "u1", Branch: nil, IsActive: true},
+		},
+		branchAppLinks: []*db.BunBranchApp{
+			{BranchID: "b1", AppID: "clinic-app", IsPrimary: true, IsActive: true},
+			{BranchID: "b1", AppID: "hr-app", IsActive: true},
+		},
+	}
+	svc, _, _ := newSvc(f)
+
+	links, err := svc.ListMyBranchApps(sharedctx.SetUserID(context.Background(), "u1"))
+	if err != nil {
+		t.Fatalf("ListMyBranchApps: %v", err)
+	}
+	if len(links) != 2 {
+		t.Fatalf("expected only b1 links, got %+v", links)
+	}
+	for _, l := range links {
+		if l.BranchID != "b1" {
+			t.Fatalf("link leaked from another branch: %+v", l)
+		}
+	}
+}
+
+func TestListMyBranchAppsRequiresLogin(t *testing.T) {
+	f := &fakeRepo{}
+	svc, _, _ := newSvc(f)
+
+	if _, err := svc.ListMyBranchApps(context.Background()); err == nil {
+		t.Fatal("expected an error for anonymous callers")
+	}
+}
+
+func TestEnableDisableBranchApp(t *testing.T) {
+	f := &fakeRepo{}
+	svc, _, _ := newSvc(f)
+
+	if err := svc.EnableBranchApp(context.Background(), "b1", "hr-app-id", false); err != nil {
+		t.Fatalf("EnableBranchApp: %v", err)
+	}
+	if err := svc.RequireBranchApp(context.Background(), "b1", "hr-app-id"); err != nil {
+		t.Fatalf("enabled app should pass: %v", err)
+	}
+	if len(f.enabledApps) != 1 || f.enabledApps[0].primary {
+		t.Fatalf("enable call must be recorded with primary=false: %+v", f.enabledApps)
+	}
+
+	if err := svc.DisableBranchApp(context.Background(), "b1", "hr-app-id"); err != nil {
+		t.Fatalf("DisableBranchApp: %v", err)
+	}
+	if err := svc.RequireBranchApp(context.Background(), "b1", "hr-app-id"); err == nil {
+		t.Fatal("disabled app must no longer pass")
 	}
 }
 
@@ -904,6 +1122,34 @@ func TestSetAssignmentActive(t *testing.T) {
 	}
 	if f.activated == nil || f.activated.id != "a1" || f.activated.isActive {
 		t.Fatalf("activation not persisted: %+v", f.activated)
+	}
+}
+
+func TestDeactivateUserBranchAssignmentsScopesToBranch(t *testing.T) {
+	other := testAssignment()
+	other.ID = "a2"
+	other.Branch = &db.BunBranch{ID: "b2", Name: "Branch 2"}
+	inactive := testAssignment()
+	inactive.ID = "a3"
+	inactive.IsActive = false
+	f := &fakeRepo{byUserTenant: []*model.TenantUserAssignment{testAssignment(), other, inactive}}
+	svc, _, _ := newSvc(f)
+
+	ctx := sharedctx.SetTenantID(context.Background(), "t1")
+	if err := svc.DeactivateUserBranchAssignments(ctx, "u1", "b1"); err != nil {
+		t.Fatalf("DeactivateUserBranchAssignments: %v", err)
+	}
+	if f.activated == nil || f.activated.id != "a1" || f.activated.isActive {
+		t.Fatalf("only the active b1 assignment must be suspended: %+v", f.activated)
+	}
+}
+
+func TestDeactivateUserBranchAssignmentsRequiresTenant(t *testing.T) {
+	f := &fakeRepo{}
+	svc, _, _ := newSvc(f)
+
+	if err := svc.DeactivateUserBranchAssignments(context.Background(), "u1", "b1"); err == nil {
+		t.Fatal("expected an error without tenant context")
 	}
 }
 

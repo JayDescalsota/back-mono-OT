@@ -255,6 +255,84 @@ func (s *TenantService) GetBranchByID(ctx context.Context, id string) (*db.BunBr
 	return m, nil
 }
 
+// HRAppName is the apps-catalog name of the HR application. App IDs are
+// seed data (never hardcoded); resolve through FindAppByName instead.
+const HRAppName = "hr-web"
+
+// ListBranchApps returns every app link on a branch, primary first.
+func (s *TenantService) ListBranchApps(ctx context.Context, branchID string) ([]*db.BunBranchApp, error) {
+	return s.tenantRepo.ListBranchApps(ctx, branchID)
+}
+
+// ListMyBranchApps returns the active app links for every branch the caller
+// is assigned to. The selector uses this to show each app workspace (Clinic,
+// HR) the branch carries — assignments alone only carry the primary app.
+func (s *TenantService) ListMyBranchApps(ctx context.Context) ([]*db.BunBranchApp, error) {
+	tctx := sharedctx.FromContext(ctx)
+	if tctx.UserID == "" {
+		return nil, fmt.Errorf("user not authenticated")
+	}
+	assignments, err := s.tenantRepo.FindAssignmentsByUser(ctx, tctx.UserID)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var branchIDs []string
+	for _, a := range assignments {
+		if a == nil || !a.IsActive || a.Branch == nil || a.Branch.ID == "" {
+			continue
+		}
+		if !seen[a.Branch.ID] {
+			seen[a.Branch.ID] = true
+			branchIDs = append(branchIDs, a.Branch.ID)
+		}
+	}
+	return s.tenantRepo.ListBranchAppLinks(ctx, branchIDs)
+}
+
+// EnableBranchApp links an app to a branch (idempotent). Only the primary
+// flag is mutable on re-enable; use DisableBranchApp to switch an app off.
+func (s *TenantService) EnableBranchApp(ctx context.Context, branchID, appID string, primary bool) error {
+	return s.tenantRepo.EnableBranchApp(ctx, branchID, appID, primary)
+}
+
+// DisableBranchApp deactivates an app link without deleting history.
+func (s *TenantService) DisableBranchApp(ctx context.Context, branchID, appID string) error {
+	return s.tenantRepo.DisableBranchApp(ctx, branchID, appID)
+}
+
+// RequireBranchApp enforces that an app is enabled on a branch. HR resolvers
+// call this (via RequireHRApp) instead of trusting the client-supplied
+// x-app-id header: a valid link must exist and be active.
+func (s *TenantService) RequireBranchApp(ctx context.Context, branchID, appID string) error {
+	ok, err := s.tenantRepo.BranchHasApp(ctx, branchID, appID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("app is not enabled for this branch")
+	}
+	return nil
+}
+
+// RequireHRApp gates every HR operation on two facts: the caller is acting in
+// HR app context (x-app-id == the HR app, never clinic), AND the branch
+// carries an active HR link. Clinic context alone is never enough, even for
+// branch admins or super-admins — HR data requires HR context, period.
+func (s *TenantService) RequireHRApp(ctx context.Context, branchID string) error {
+	app, err := s.tenantRepo.FindAppByName(ctx, HRAppName)
+	if err != nil {
+		return err
+	}
+	if app == nil {
+		return fmt.Errorf("HR app is not installed")
+	}
+	if sharedctx.FromContext(ctx).AppID != app.ID {
+		return fmt.Errorf("HR app context required")
+	}
+	return s.RequireBranchApp(ctx, branchID, app.ID)
+}
+
 // NormalizeMeasurementSystem validates the branch measurement preference and
 // returns its canonical lowercase form ("metric" or "imperial").
 func (s *TenantService) NormalizeMeasurementSystem(value string) (string, error) {

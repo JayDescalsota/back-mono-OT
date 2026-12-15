@@ -27,10 +27,17 @@ type TenantRepository interface {
 	ListAppRoles(ctx context.Context, appID string) ([]*db.BunAppRole, error)
 	ListAppPermissions(ctx context.Context, appID string) ([]*db.BunAppPermission, error)
 	ListAppRolePermissions(ctx context.Context, appID string) ([]*db.BunAppRolePermission, error)
+	ListBranchAppLinks(ctx context.Context, branchIDs []string) ([]*db.BunBranchApp, error)
 	CreateBranch(ctx context.Context, branch *db.BunBranch) error
 	UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error
 	UpdateBranchWithAddress(ctx context.Context, id string, branch *db.BunBranch, address *db.BunAddress) error
 	FindBranchesByTenant(ctx context.Context, tenantID string) ([]*db.BunBranch, error)
+	// Branch↔app links: which apps are enabled on a branch. HR resolvers
+	// gate on these (RequireBranchApp) instead of trusting x-app-id.
+	ListBranchApps(ctx context.Context, branchID string) ([]*db.BunBranchApp, error)
+	BranchHasApp(ctx context.Context, branchID, appID string) (bool, error)
+	EnableBranchApp(ctx context.Context, branchID, appID string, primary bool) error
+	DisableBranchApp(ctx context.Context, branchID, appID string) error
 	FindRoleByID(ctx context.Context, id string) (*db.BunTenantRole, error)
 	ListSystemRoles(ctx context.Context) ([]*db.BunTenantRole, error)
 	ListTenantRoles(ctx context.Context, tenantID string) ([]*db.BunTenantRole, error)
@@ -207,6 +214,21 @@ func (r *TenantRepo) ListAppRolePermissions(ctx context.Context, appID string) (
 	return grants, err
 }
 
+// ListBranchAppLinks returns active app links for the given branches. The
+// branch IDs always come from the caller's own assignments (already
+// tenant-scoped upstream), so the unscoped read cannot leak other tenants.
+func (r *TenantRepo) ListBranchAppLinks(ctx context.Context, branchIDs []string) ([]*db.BunBranchApp, error) {
+	var links []*db.BunBranchApp
+	if len(branchIDs) == 0 {
+		return links, nil
+	}
+	err := r.alldb.NewSelect(ctx, &links).
+		Where("branch_id IN (?)", bun.In(branchIDs)).
+		Where("is_active = ?", true).
+		Scan(ctx)
+	return links, err
+}
+
 func (r *TenantRepo) UpdateBranch(ctx context.Context, id string, branch *db.BunBranch) error {
 	_, err := r.tenantdb.NewUpdate(ctx, branch).Where("id = ?", id).Exec(ctx)
 	return err
@@ -340,6 +362,47 @@ func (r *TenantRepo) ListAllBranches(ctx context.Context) ([]*db.BunBranch, erro
 	var branches []*db.BunBranch
 	err := r.alldb.NewSelect(ctx, &branches).Order("name ASC").Scan(ctx)
 	return branches, err
+}
+
+// ListBranchApps returns every app link on a branch, primary first.
+func (r *TenantRepo) ListBranchApps(ctx context.Context, branchID string) ([]*db.BunBranchApp, error) {
+	var links []*db.BunBranchApp
+	err := r.tenantdb.NewSelect(ctx, &links).
+		Where("branch_id = ?", branchID).
+		Order("is_primary DESC", "app_id ASC").
+		Scan(ctx)
+	return links, err
+}
+
+// BranchHasApp reports whether an app is enabled (active link) on a branch.
+// This is the check behind RequireBranchApp: callers must never trust the
+// client-supplied x-app-id header on its own.
+func (r *TenantRepo) BranchHasApp(ctx context.Context, branchID, appID string) (bool, error) {
+	return r.tenantdb.NewSelect(ctx, (*db.BunBranchApp)(nil)).
+		Where("branch_id = ? AND app_id = ? AND is_active = ?", branchID, appID, true).
+		Exists(ctx)
+}
+
+// EnableBranchApp links an app to a branch (idempotent). The first link can
+// be marked primary; enabling an already-linked app only reactivates it.
+func (r *TenantRepo) EnableBranchApp(ctx context.Context, branchID, appID string, primary bool) error {
+	_, err := r.tenantdb.NewInsert(ctx, &db.BunBranchApp{
+		BranchID:  branchID,
+		AppID:     appID,
+		IsPrimary: primary,
+		IsActive:  true,
+	}).On("CONFLICT (branch_id, app_id) DO UPDATE SET is_active = true, is_primary = EXCLUDED.is_primary").
+		Exec(ctx)
+	return err
+}
+
+// DisableBranchApp deactivates an app link without deleting history.
+func (r *TenantRepo) DisableBranchApp(ctx context.Context, branchID, appID string) error {
+	_, err := r.tenantdb.NewUpdate(ctx, (*db.BunBranchApp)(nil)).
+		Set("is_active = ?", false).
+		Where("branch_id = ? AND app_id = ?", branchID, appID).
+		Exec(ctx)
+	return err
 }
 
 // ListAllAssignments returns assignments across all tenants, optionally
@@ -636,7 +699,7 @@ func (r *TenantRepo) UpsertAssignment(ctx context.Context, userID, branchID, ten
 		AssignedBy: assignedBy,
 	}
 	_, err := r.raw.NewInsert().Model(row).
-		On("CONFLICT (user_id, branch_id, tenant_id) DO UPDATE SET role_id = EXCLUDED.role_id, is_active = true, updated_at = NOW()").
+		On("CONFLICT (user_id, branch_id, tenant_id, role_id) DO UPDATE SET is_active = true, updated_at = NOW()").
 		Exec(ctx)
 	return err
 }
